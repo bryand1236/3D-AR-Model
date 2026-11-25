@@ -51,7 +51,9 @@ public class ARAudioManager : MonoBehaviour
 
     private AudioSource audioSource;
     private float lastChimeTime = -10f;
+    private float lastLanguageChimeTime = -10f;
     private const float CHIME_COOLDOWN = 1.2f;
+    private const float LANGUAGE_CHIME_COOLDOWN = 0.8f;
 
     void Awake()
     {
@@ -62,40 +64,57 @@ public class ARAudioManager : MonoBehaviour
         }
         instance = this;
 
-        audioSource = GetComponent<AudioSource>();
+        EnsureAudioSource();
+        LoadClipsIfNeeded();
+    }
+
+    private void EnsureAudioSource()
+    {
         if (audioSource == null)
         {
-            audioSource = gameObject.AddComponent<AudioSource>();
+            audioSource = GetComponent<AudioSource>();
+            if (audioSource == null)
+            {
+                audioSource = gameObject.AddComponent<AudioSource>();
+            }
         }
+
         audioSource.playOnAwake = false;
         audioSource.spatialBlend = 0f; // 2D clean audio
-
-        LoadClipsIfNeeded();
+        audioSource.mute = false;
+        audioSource.volume = 1f;
+        audioSource.enabled = true;
     }
 
     private void LoadClipsIfNeeded()
     {
         if (cardDiscoveryChime == null)
         {
-#if UNITY_EDITOR
-            cardDiscoveryChime = UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/javanese_saron_chime.mp3");
-            if (cardDiscoveryChime == null)
-            {
-                cardDiscoveryChime = UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/Gamelan_Chime.wav");
-            }
-#endif
+            cardDiscoveryChime = Resources.Load<AudioClip>("Audio/Gamelan_Chime");
         }
 
         if (buttonClickSound == null)
         {
-#if UNITY_EDITOR
-            buttonClickSound = UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/javanese_woodblock_click.mp3");
-            if (buttonClickSound == null)
-            {
-                buttonClickSound = UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/Wood_Click.wav");
-            }
-#endif
+            buttonClickSound = Resources.Load<AudioClip>("Audio/Wood_Click");
         }
+    }
+
+    private void PlayClip(AudioClip clip, float volume)
+    {
+        EnsureAudioSource();
+        if (clip == null || audioSource == null) return;
+
+        if (AudioListener.pause)
+        {
+            AudioListener.pause = false;
+        }
+
+        if (clip.loadState == AudioDataLoadState.Unloaded)
+        {
+            clip.LoadAudioData();
+        }
+
+        audioSource.PlayOneShot(clip, volume);
     }
 
     /// <summary>
@@ -107,10 +126,21 @@ public class ARAudioManager : MonoBehaviour
         if (Time.time - lastChimeTime < CHIME_COOLDOWN) return;
         lastChimeTime = Time.time;
 
-        if (cardDiscoveryChime != null && audioSource != null)
-        {
-            audioSource.PlayOneShot(cardDiscoveryChime, chimeVolume);
-        }
+        LoadClipsIfNeeded();
+        PlayClip(cardDiscoveryChime, chimeVolume);
+    }
+
+    /// <summary>
+    /// Plays the chime once when the user switches languages.
+    /// Cooldown prevents double-fire when both the 3D button and 2D pill fire simultaneously.
+    /// </summary>
+    public void PlayLanguageSwitchChime()
+    {
+        if (Time.time - lastLanguageChimeTime < LANGUAGE_CHIME_COOLDOWN) return;
+        lastLanguageChimeTime = Time.time;
+
+        LoadClipsIfNeeded();
+        PlayClip(cardDiscoveryChime, chimeVolume);
     }
 
     /// <summary>
@@ -118,9 +148,7 @@ public class ARAudioManager : MonoBehaviour
     /// </summary>
     public void PlayButtonClick()
     {
-        if (buttonClickSound != null && audioSource != null)
-        {
-            audioSource.PlayOneShot(buttonClickSound, clickVolume);
-        }
+        LoadClipsIfNeeded();
+        PlayClip(buttonClickSound, clickVolume);
     }
 }

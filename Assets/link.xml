@@ -1,0 +1,6 @@
+<linker>
+    <assembly fullname="UnityEngine.AudioModule" preserve="all"/>
+    <assembly fullname="Assembly-CSharp">
+        <type fullname="ARAudioManager" preserve="all"/>
+    </assembly>
+</linker>

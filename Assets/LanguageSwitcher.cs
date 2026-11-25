@@ -56,6 +56,24 @@ public class LanguageSwitcher : MonoBehaviour
     [Header("State")]
     public int currentLanguageIndex = 0; // 0 = Indonesian, 1 = English, 2 = Aksara Jawa
 
+    public static int GlobalLanguageIndex { get; private set; } = 0;
+    public static event System.Action<int> OnGlobalLanguageChanged;
+
+    public static void SetGlobalLanguage(int index)
+    {
+        GlobalLanguageIndex = (index % 3 + 3) % 3;
+        OnGlobalLanguageChanged?.Invoke(GlobalLanguageIndex);
+
+        var allSwitchers = Object.FindObjectsByType<LanguageSwitcher>(FindObjectsInactive.Include);
+        for (int i = 0; i < allSwitchers.Length; i++)
+        {
+            if (allSwitchers[i] != null)
+            {
+                allSwitchers[i].ApplyLanguage(GlobalLanguageIndex);
+            }
+        }
+    }
+
     public bool isLanguage2 => currentLanguageIndex == 2; // Aksara Jawa active
 
     private Camera cachedCamera;
@@ -116,7 +134,18 @@ public class LanguageSwitcher : MonoBehaviour
         }
 
         UpdateCamera();
-        ApplyLanguage(currentLanguageIndex);
+        ApplyLanguage(GlobalLanguageIndex);
+    }
+
+    void OnEnable()
+    {
+        OnGlobalLanguageChanged += HandleGlobalLanguageChanged;
+        ApplyLanguage(GlobalLanguageIndex);
+    }
+
+    private void HandleGlobalLanguageChanged(int newIndex)
+    {
+        ApplyLanguage(newIndex);
     }
 
     private void UpdateCamera()
@@ -133,7 +162,7 @@ public class LanguageSwitcher : MonoBehaviour
 
     void Update()
     {
-        if (!IsVisible()) return;
+        if (StartupAssetDownloader.IsModalActive || !IsVisible()) return;
 
 #if ENABLE_INPUT_SYSTEM
         bool pressed = false;
@@ -209,8 +238,7 @@ public class LanguageSwitcher : MonoBehaviour
     public void ToggleLanguage()
     {
         TriggerButtonFeedback();
-        currentLanguageIndex = (currentLanguageIndex + 1) % 3;
-        ApplyLanguage(currentLanguageIndex);
+        SetGlobalLanguage((GlobalLanguageIndex + 1) % 3);
     }
 
     private Coroutine pressCoroutine;
@@ -228,6 +256,7 @@ public class LanguageSwitcher : MonoBehaviour
 
     void OnDisable()
     {
+        OnGlobalLanguageChanged -= HandleGlobalLanguageChanged;
         if (hasInitialButtonScale)
         {
             transform.localScale = initialButtonScale;
@@ -239,10 +268,10 @@ public class LanguageSwitcher : MonoBehaviour
     {
         EnsureInitialScale();
 
-        // 1. Audio feedback
+        // 1. Audio feedback — play the gamelan chime on language switch
         if (ARAudioManager.Instance != null)
         {
-            ARAudioManager.Instance.PlayButtonClick();
+            ARAudioManager.Instance.PlayLanguageSwitchChime();
         }
 
         // 2. Mobile haptic feedback
@@ -318,35 +347,38 @@ public class LanguageSwitcher : MonoBehaviour
 
         if (descriptionTextMesh != null)
         {
-            if (targetFont != null)
+            if (targetFont != null && descriptionTextMesh.font != targetFont)
             {
                 descriptionTextMesh.font = targetFont;
             }
-            descriptionTextMesh.text = targetDesc;
+            if (descriptionTextMesh.text != targetDesc)
+            {
+                descriptionTextMesh.text = targetDesc;
+            }
         }
 
         if (titleTextMesh != null)
         {
-            if (targetFont != null)
+            if (targetFont != null && titleTextMesh.font != targetFont)
             {
                 titleTextMesh.font = targetFont;
             }
-            titleTextMesh.text = targetTitle;
+            if (titleTextMesh.text != targetTitle)
+            {
+                titleTextMesh.text = targetTitle;
+            }
         }
 
         if (buttonTextMesh != null)
         {
             // Keep button in legible Latin font
-            if (originalButtonFont != null)
+            TMP_FontAsset btnFont = originalButtonFont != null ? originalButtonFont : language1Font;
+            if (btnFont != null && buttonTextMesh.font != btnFont)
             {
-                buttonTextMesh.font = originalButtonFont;
-            }
-            else if (language1Font != null)
-            {
-                buttonTextMesh.font = language1Font;
+                buttonTextMesh.font = btnFont;
             }
 
-            if (!string.IsNullOrEmpty(targetBtn))
+            if (!string.IsNullOrEmpty(targetBtn) && buttonTextMesh.text != targetBtn)
             {
                 buttonTextMesh.text = targetBtn;
             }

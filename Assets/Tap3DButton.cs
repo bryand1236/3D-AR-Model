@@ -124,7 +124,7 @@ public class Tap3DButton : MonoBehaviour
 
     void Update()
     {
-        if (!IsVisible()) return;
+        if (StartupAssetDownloader.IsModalActive || !IsVisible()) return;
 
 #if ENABLE_INPUT_SYSTEM
         if (Pointer.current != null && Pointer.current.press.wasPressedThisFrame)

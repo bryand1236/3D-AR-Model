@@ -7,6 +7,7 @@ using Vuforia;
 /// - Disables screen sleep timeout so the AR experience does not dim or sleep while aiming at cards.
 /// - Configures continuous autofocus for Vuforia camera tracking on mobile devices.
 /// </summary>
+[DefaultExecutionOrder(-50)]
 public class ARAppOptimizer : MonoBehaviour
 {
     [Header("Frame Rate & Power Settings")]
@@ -24,12 +25,32 @@ public class ARAppOptimizer : MonoBehaviour
     {
         QualitySettings.vSyncCount = 0; // Required on mobile platforms for targetFrameRate to take effect
         Application.targetFrameRate = 60;
+        Application.backgroundLoadingPriority = ThreadPriority.Low;
         Screen.sleepTimeout = SleepTimeout.NeverSleep;
+        Debug.developerConsoleVisible = false; // Hide on-screen mobile developer console
     }
 
     void Awake()
     {
         ApplySettings();
+        ConfigureGltfDeferAgent();
+        CardSceneOptimizer.OptimizeScene();
+    }
+
+    private void ConfigureGltfDeferAgent()
+    {
+        var existing = Object.FindAnyObjectByType<GLTFast.TimeBudgetPerFrameDeferAgent>();
+        if (existing != null)
+        {
+            existing.SetFrameBudget(0.25f);
+            return;
+        }
+
+        var deferGo = new GameObject("glTF-StableFramerate");
+        DontDestroyOnLoad(deferGo);
+        var deferAgent = deferGo.AddComponent<GLTFast.TimeBudgetPerFrameDeferAgent>();
+        deferAgent.SetFrameBudget(0.25f); // Max ~4ms/frame at 60 FPS to prevent stutters during GLB parsing
+        GLTFast.GltfImport.SetDefaultDeferAgent(deferAgent);
     }
 
     void OnEnable()
@@ -46,7 +67,11 @@ public class ARAppOptimizer : MonoBehaviour
     {
         if (continuousAutofocus && VuforiaBehaviour.Instance != null && VuforiaBehaviour.Instance.CameraDevice != null)
         {
-            VuforiaBehaviour.Instance.CameraDevice.SetFocusMode(FocusMode.FOCUS_MODE_CONTINUOUSAUTO);
+            try
+            {
+                VuforiaBehaviour.Instance.CameraDevice.SetFocusMode(FocusMode.FOCUS_MODE_CONTINUOUSAUTO);
+            }
+            catch {}
         }
     }
 
@@ -62,7 +87,14 @@ public class ARAppOptimizer : MonoBehaviour
 
         if (continuousAutofocus && VuforiaBehaviour.Instance != null && VuforiaBehaviour.Instance.CameraDevice != null)
         {
-            VuforiaBehaviour.Instance.CameraDevice.SetFocusMode(FocusMode.FOCUS_MODE_CONTINUOUSAUTO);
+            try
+            {
+                if (VuforiaBehaviour.Instance.CameraDevice.IsActive)
+                {
+                    VuforiaBehaviour.Instance.CameraDevice.SetFocusMode(FocusMode.FOCUS_MODE_CONTINUOUSAUTO);
+                }
+            }
+            catch {}
         }
     }
 }

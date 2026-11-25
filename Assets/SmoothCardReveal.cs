@@ -21,6 +21,7 @@ public class SmoothCardReveal : MonoBehaviour
     private Vector3 baseScale;
     private bool hasBaseScale = false;
     private Renderer targetRenderer;
+    private bool hasCachedRenderer = false;
     private bool wasVisible = false;
     private float animationTimer = 1f;
 
@@ -45,13 +46,14 @@ public class SmoothCardReveal : MonoBehaviour
 
     private void CacheRenderer()
     {
-        if (targetRenderer == null)
+        if (!hasCachedRenderer)
         {
             targetRenderer = GetComponent<Renderer>();
             if (targetRenderer == null)
             {
                 targetRenderer = GetComponentInChildren<Renderer>(true);
             }
+            hasCachedRenderer = true;
         }
     }
 
@@ -59,6 +61,12 @@ public class SmoothCardReveal : MonoBehaviour
     {
         EnsureBaseScale();
         TriggerReveal();
+    }
+
+    void OnDisable()
+    {
+        wasVisible = false;
+        animationTimer = 1f;
     }
 
     public void TriggerReveal()

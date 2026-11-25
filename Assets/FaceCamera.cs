@@ -18,11 +18,13 @@ public class FaceCamera : MonoBehaviour
 
     private Renderer cachedRenderer;
     private bool hasCachedRenderer = false;
+    private Transform cachedTransform;
 
     private bool IsTargetVisible()
     {
         if (!hasCachedRenderer)
         {
+            cachedTransform = transform;
             cachedRenderer = GetComponent<Renderer>();
             if (cachedRenderer == null)
             {
@@ -75,11 +77,13 @@ public class FaceCamera : MonoBehaviour
             return;
         }
 
+        if (cachedTransform == null) cachedTransform = transform;
+
         // Smoothly float up and down
         if (floatAmplitude > 0f)
         {
             float yOffset = Mathf.Sin(Time.time * floatFrequency) * floatAmplitude;
-            transform.localPosition = initialLocalPos + new Vector3(0, yOffset, 0);
+            cachedTransform.localPosition = new Vector3(initialLocalPos.x, initialLocalPos.y + yOffset, initialLocalPos.z);
         }
 
         // Always face Main Camera (using cached camera transform)
@@ -88,7 +92,7 @@ public class FaceCamera : MonoBehaviour
             Transform camTransform = MainCameraTransform;
             if (camTransform != null)
             {
-                transform.rotation = camTransform.rotation;
+                cachedTransform.rotation = camTransform.rotation;
             }
         }
     }

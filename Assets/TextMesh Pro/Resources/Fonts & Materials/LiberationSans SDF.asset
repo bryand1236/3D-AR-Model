@@ -7972,7 +7972,7 @@ MonoBehaviour:
   m_ShouldReimportFontFeatures: 0
   m_FallbackFontAssetTable:
   - {fileID: 11400000, guid: 2e498d1c8094910479dc3e1b768306a4, type: 2}
-  - {fileID: 11400000, guid: 615b177458a2fb14ca046b4ab16439e7, type: 2}
+  - {fileID: 11400000, guid: c2d6c356338e9204ba4ddf98311de2ae, type: 2}
   m_FontWeightTable:
   - regularTypeface: {fileID: 0}
     italicTypeface: {fileID: 0}

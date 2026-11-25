@@ -32,7 +32,7 @@ public class WebcamFlipCorrector : MonoBehaviour
     public bool enableHotkeys = true;
 
     [Tooltip("Display a small unobtrusive status overlay in the bottom corner during Play Mode.")]
-    public bool showOnScreenStatus = true;
+    public bool showOnScreenStatus = false;
 
     private Transform videoBackgroundTransform;
     private Camera targetCamera;
@@ -146,14 +146,20 @@ public class WebcamFlipCorrector : MonoBehaviour
 
     public void RefreshObservers()
     {
-        cachedObservers = Object.FindObjectsByType<ObserverBehaviour>(FindObjectsInactive.Include);
-        foreach (var obs in cachedObservers)
+        var all = Object.FindObjectsByType<ObserverBehaviour>(FindObjectsInactive.Include);
+        var valid = new List<ObserverBehaviour>();
+        foreach (var obs in all)
         {
-            if (obs != null && !targetDataMap.ContainsKey(obs.transform))
+            if (obs == null || obs is DevicePoseBehaviour) continue;
+            if (targetCamera != null && obs.transform == targetCamera.transform) continue;
+
+            valid.Add(obs);
+            if (!targetDataMap.ContainsKey(obs.transform))
             {
                 targetDataMap[obs.transform] = new TargetTrackingData();
             }
         }
+        cachedObservers = valid.ToArray();
     }
 
     private void OnVuforiaStateUpdated()
@@ -367,6 +373,7 @@ public class WebcamFlipCorrector : MonoBehaviour
         }
     }
 
+#if UNITY_EDITOR
     void OnGUI()
     {
         if (!showOnScreenStatus) return;
@@ -384,6 +391,7 @@ public class WebcamFlipCorrector : MonoBehaviour
 
         GUI.Box(new Rect(10, Screen.height - 35, 450, 25), text, style);
     }
+#endif
 
     void OnValidate()
     {
