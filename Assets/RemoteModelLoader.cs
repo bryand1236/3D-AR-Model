@@ -45,6 +45,13 @@ public class RemoteModelLoader : MonoBehaviour
     [Tooltip("Optional local fallback prefab from Assets to use if offline and not in cache.")]
     public GameObject localFallbackPrefab;
 
+    [Header("Audio Feedback")]
+    [Tooltip("Play a character-specific sound effect when this Wayang model finishes loading.")]
+    public bool playSoundOnLoad = true;
+
+    [Tooltip("Optional override clip; if empty, loads Resources/Audio/Wayang/<characterName>.")]
+    public AudioClip customLoadSound;
+
     // Runtime state
     private GameObject instantiatedModel;
     private GltfImport activeGltfImport;
@@ -422,6 +429,17 @@ public class RemoteModelLoader : MonoBehaviour
         OptimizeLoadedModelRenderers(renderers);
 
         hasLoaded = true;
+        if (playSoundOnLoad && ARAudioManager.Instance != null)
+        {
+            if (customLoadSound != null)
+            {
+                ARAudioManager.Instance.PlayCharacterClip(customLoadSound);
+            }
+            else
+            {
+                ARAudioManager.Instance.PlayCharacterLoadSound(characterName);
+            }
+        }
         OnModelLoaded?.Invoke(instantiatedModel);
         Debug.Log($"[RemoteModelLoader] Successfully loaded and configured '{characterName} 3D'!");
     }

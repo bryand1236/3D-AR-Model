@@ -100,7 +100,9 @@ public class ARGuidanceHUD : MonoBehaviour
     private Coroutine videoRecordCoroutine;
     private Texture2D videoRecIconTex;
     private Texture2D videoStopIconTex;
+    private Texture2D modePillBgTex;
     private Texture2D modePillActiveTex;
+    private GUIStyle modePillBgStyle;
     private GUIStyle modeBtnActiveStyle;
     private GUIStyle modeBtnInactiveStyle;
     private GUIStyle recBadgeStyle;
@@ -272,7 +274,8 @@ public class ARGuidanceHUD : MonoBehaviour
         reticleTex = MakeReticleTex(120, 160);
         videoRecIconTex = MakeVideoShutterTex(96, isRecordingIcon: false);
         videoStopIconTex = MakeVideoShutterTex(96, isRecordingIcon: true);
-        modePillActiveTex = MakePillTex(64, 32, 16, new Color(0.78f, 0.36f, 0.12f, 0.96f), new Color(1.0f, 0.82f, 0.45f, 0.9f), 1);
+        modePillBgTex = MakePillTex(96, 36, 17, new Color(0.10f, 0.06f, 0.04f, 0.90f), new Color(0.85f, 0.68f, 0.35f, 0.55f), 1);
+        modePillActiveTex = MakePillTex(96, 28, 13, new Color(0.82f, 0.38f, 0.14f, 0.98f), new Color(0.95f, 0.62f, 0.28f, 0.85f), 1);
     }
 
     private Texture2D MakeVideoShutterTex(int size, bool isRecordingIcon)
@@ -940,7 +943,7 @@ public class ARGuidanceHUD : MonoBehaviour
         float bannerX = (Screen.width - bannerWidth) * 0.5f;
 
         // 5. Capture Mode Switcher ([ Photo | Video ]) & Shutter Button anchored at the bottom
-        float modeBarHeight = showSnapshotButton ? (28f * scale) : 0f;
+        float modeBarHeight = showSnapshotButton ? Mathf.Max(36f * scale, 38f) : 0f;
         float modeBarGap = showSnapshotButton ? (8f * scale) : 0f;
         float shutterSize = Mathf.Max(58f * scale, 60f);
         float shutterX = (Screen.width - shutterSize) * 0.5f;
@@ -1003,15 +1006,15 @@ public class ARGuidanceHUD : MonoBehaviour
             // Swipeable / Tappable [ Photo | Video ] Mode Pill
             if (!isRecordingVideo)
             {
-                float pillW = 148f * scale;
+                float pillW = 156f * scale;
                 float pillX = (Screen.width - pillW) * 0.5f;
                 Rect modePillRect = new Rect(pillX, modeBarY, pillW, modeBarHeight);
-                GUI.Box(modePillRect, GUIContent.none, langPillBtnStyle);
+                GUI.Box(modePillRect, GUIContent.none, modePillBgStyle);
 
                 string photoLabel = LanguageSwitcher.GlobalLanguageIndex == 1 ? "Photo" : "Foto";
                 string videoLabel = "Video";
-                float halfW = (pillW - 6f * scale) * 0.5f;
-                float pad = 3f * scale;
+                float pad = 4f * scale;
+                float halfW = (pillW - pad * 2f) * 0.5f;
 
                 Rect photoRect = new Rect(pillX + pad, modeBarY + pad, halfW, modeBarHeight - pad * 2f);
                 Rect videoRect = new Rect(pillX + pad + halfW, modeBarY + pad, halfW, modeBarHeight - pad * 2f);
@@ -1279,7 +1282,7 @@ public class ARGuidanceHUD : MonoBehaviour
         // Feedback sound & haptic
         if (ARAudioManager.Instance != null)
         {
-            ARAudioManager.Instance.PlayButtonClick();
+            ARAudioManager.Instance.PlayCameraShutter();
         }
 
 #if UNITY_ANDROID || UNITY_IOS
@@ -2292,7 +2295,11 @@ public class ARGuidanceHUD : MonoBehaviour
             downloadBadgeStyle.normal.background = downloadIconTex;
             downloadBadgeStyle.active.background = downloadIconPressedTex;
 
-            modeBtnActiveStyle = new GUIStyle(GUI.skin.button);
+            modePillBgStyle = new GUIStyle();
+            modePillBgStyle.normal.background = modePillBgTex;
+            modePillBgStyle.border = new RectOffset(18, 18, 17, 17);
+
+            modeBtnActiveStyle = new GUIStyle();
             modeBtnActiveStyle.normal.background = modePillActiveTex;
             modeBtnActiveStyle.hover.background = modePillActiveTex;
             modeBtnActiveStyle.active.background = modePillActiveTex;
@@ -2301,13 +2308,13 @@ public class ARGuidanceHUD : MonoBehaviour
             modeBtnActiveStyle.active.textColor = Color.white;
             modeBtnActiveStyle.alignment = TextAnchor.MiddleCenter;
             modeBtnActiveStyle.fontStyle = FontStyle.Bold;
-            modeBtnActiveStyle.border = new RectOffset(14, 14, 12, 12);
+            modeBtnActiveStyle.border = new RectOffset(14, 14, 13, 13);
 
-            modeBtnInactiveStyle = new GUIStyle(GUI.skin.label);
+            modeBtnInactiveStyle = new GUIStyle();
             modeBtnInactiveStyle.normal.textColor = new Color(0.88f, 0.84f, 0.78f, 0.85f);
             modeBtnInactiveStyle.hover.textColor = Color.white;
             modeBtnInactiveStyle.alignment = TextAnchor.MiddleCenter;
-            modeBtnInactiveStyle.fontStyle = FontStyle.Normal;
+            modeBtnInactiveStyle.fontStyle = FontStyle.Bold;
 
             recBadgeStyle = new GUIStyle(GUI.skin.box);
             recBadgeStyle.normal.background = toastBgTex;

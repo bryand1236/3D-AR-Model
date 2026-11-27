@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
@@ -45,11 +46,21 @@ public class ARAudioManager : MonoBehaviour
     [Tooltip("Wooden percussion click played on button tap / language switch.")]
     public AudioClip buttonClickSound;
 
+    [Tooltip("Camera shutter sound played when taking an AR photo.")]
+    public AudioClip cameraShutterSound;
+
+    [Tooltip("Sound played when switching languages.")]
+    public AudioClip languageSwitchSound;
+
     [Header("Volume Controls")]
     [Range(0f, 1f)] public float chimeVolume = 0.85f;
     [Range(0f, 1f)] public float clickVolume = 0.75f;
+    [Range(0f, 1f)] public float shutterVolume = 0.85f;
+    [Range(0f, 1f)] public float languageSwitchVolume = 0.85f;
+    [Range(0f, 1f)] public float characterLoadVolume = 0.90f;
 
     private AudioSource audioSource;
+    private readonly Dictionary<string, AudioClip> characterClipCache = new Dictionary<string, AudioClip>(System.StringComparer.OrdinalIgnoreCase);
     private float lastChimeTime = -10f;
     private float lastLanguageChimeTime = -10f;
     private const float CHIME_COOLDOWN = 1.2f;
@@ -97,6 +108,16 @@ public class ARAudioManager : MonoBehaviour
         {
             buttonClickSound = Resources.Load<AudioClip>("Audio/Wood_Click");
         }
+
+        if (cameraShutterSound == null)
+        {
+            cameraShutterSound = Resources.Load<AudioClip>("Audio/Camera_Shutter");
+        }
+
+        if (languageSwitchSound == null)
+        {
+            languageSwitchSound = Resources.Load<AudioClip>("Audio/Language_Switch");
+        }
     }
 
     private void PlayClip(AudioClip clip, float volume)
@@ -140,7 +161,14 @@ public class ARAudioManager : MonoBehaviour
         lastLanguageChimeTime = Time.time;
 
         LoadClipsIfNeeded();
-        PlayClip(cardDiscoveryChime, chimeVolume);
+        if (languageSwitchSound != null)
+        {
+            PlayClip(languageSwitchSound, languageSwitchVolume);
+        }
+        else
+        {
+            PlayClip(cardDiscoveryChime, chimeVolume);
+        }
     }
 
     /// <summary>
@@ -150,5 +178,53 @@ public class ARAudioManager : MonoBehaviour
     {
         LoadClipsIfNeeded();
         PlayClip(buttonClickSound, clickVolume);
+    }
+
+    /// <summary>
+    /// Plays the camera shutter sound when taking an AR photo.
+    /// </summary>
+    public void PlayCameraShutter()
+    {
+        LoadClipsIfNeeded();
+        if (cameraShutterSound != null)
+        {
+            PlayClip(cameraShutterSound, shutterVolume);
+        }
+        else
+        {
+            PlayClip(buttonClickSound, clickVolume);
+        }
+    }
+
+    /// <summary>
+    /// Plays a character-specific sound effect when a Wayang 3D model finishes loading.
+    /// Looks up Assets/Resources/Audio/Wayang/<characterName> (returns quietly if not yet added).
+    /// </summary>
+    public void PlayCharacterLoadSound(string characterName)
+    {
+        if (string.IsNullOrEmpty(characterName)) return;
+        string key = characterName.Trim();
+
+        if (!characterClipCache.TryGetValue(key, out AudioClip clip))
+        {
+            clip = Resources.Load<AudioClip>($"Audio/Wayang/{key}");
+            characterClipCache[key] = clip;
+        }
+
+        if (clip != null)
+        {
+            PlayClip(clip, characterLoadVolume);
+        }
+    }
+
+    /// <summary>
+    /// Plays an explicitly assigned per-card load AudioClip.
+    /// </summary>
+    public void PlayCharacterClip(AudioClip clip)
+    {
+        if (clip != null)
+        {
+            PlayClip(clip, characterLoadVolume);
+        }
     }
 }
