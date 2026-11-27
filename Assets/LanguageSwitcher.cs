@@ -6,7 +6,7 @@ using UnityEngine.InputSystem;
 
 /// <summary>
 /// Toggles description and title between three languages (Indonesian, English, and Aksara Jawa) when clicked or tapped in 3D.
-/// Flow: Indonesian (Button: English) -> English (Button: Aksara Jawa) -> Aksara Jawa (Button: Bahasa Indonesia) -> repeats.
+/// The 3D button label always reflects the currently active language.
 /// </summary>
 public class LanguageSwitcher : MonoBehaviour
 {
@@ -162,7 +162,7 @@ public class LanguageSwitcher : MonoBehaviour
 
     void Update()
     {
-        if (StartupAssetDownloader.IsModalActive || !IsVisible()) return;
+        if (StartupAssetDownloader.IsModalActive || ARGuidanceHUD.IsScreenshotPreviewActive || !IsVisible()) return;
 
 #if ENABLE_INPUT_SYSTEM
         bool pressed = false;
@@ -323,25 +323,25 @@ public class LanguageSwitcher : MonoBehaviour
 
         switch (currentLanguageIndex)
         {
-            case 0: // Indonesian (Latin) -> Button shows "English"
+            case 0: // Indonesian (Latin)
                 targetFont = language1Font != null ? language1Font : originalDescFont;
                 targetTitle = language1Title;
                 targetDesc = language1Text;
-                targetBtn = buttonTextLang1;
+                targetBtn = "Bahasa Indonesia";
                 break;
 
-            case 1: // English (Latin) -> Button shows "Aksara Jawa"
+            case 1: // English (Latin)
                 targetFont = language3Font != null ? language3Font : (language1Font != null ? language1Font : originalDescFont);
                 targetTitle = language3Title;
                 targetDesc = language3Text;
-                targetBtn = buttonTextLang2;
+                targetBtn = "English";
                 break;
 
-            case 2: // Aksara Jawa (Noto Sans Javanese) -> Button shows "Bahasa Indonesia"
+            case 2: // Aksara Jawa (Noto Sans Javanese)
                 targetFont = language2Font != null ? language2Font : originalDescFont;
                 targetTitle = language2Title;
                 targetDesc = language2Text;
-                targetBtn = buttonTextLang3;
+                targetBtn = "Aksara Jawa";
                 break;
         }
 
@@ -369,18 +369,19 @@ public class LanguageSwitcher : MonoBehaviour
             }
         }
 
-        if (buttonTextMesh != null)
+        TextMeshPro activeBtnText = buttonTextMesh != null ? buttonTextMesh : buttonText;
+        if (activeBtnText != null)
         {
             // Keep button in legible Latin font
             TMP_FontAsset btnFont = originalButtonFont != null ? originalButtonFont : language1Font;
-            if (btnFont != null && buttonTextMesh.font != btnFont)
+            if (btnFont != null && activeBtnText.font != btnFont)
             {
-                buttonTextMesh.font = btnFont;
+                activeBtnText.font = btnFont;
             }
 
-            if (!string.IsNullOrEmpty(targetBtn) && buttonTextMesh.text != targetBtn)
+            if (!string.IsNullOrEmpty(targetBtn) && activeBtnText.text != targetBtn)
             {
-                buttonTextMesh.text = targetBtn;
+                activeBtnText.text = targetBtn;
             }
         }
     }

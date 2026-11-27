@@ -2,7 +2,9 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 using TMPro;
+#if !UNITY_WEBGL
 using Vuforia;
+#endif
 using Zappar;
 using UnityMeshSimplifier;
 
@@ -30,11 +32,13 @@ public static class CardSceneOptimizer
     {
         var targetTransforms = new List<Transform>();
 
+#if !UNITY_WEBGL
         var vuforiaObservers = Object.FindObjectsByType<ImageTargetBehaviour>(FindObjectsInactive.Include);
         for (int i = 0; i < vuforiaObservers.Length; i++)
         {
             if (vuforiaObservers[i] != null) targetTransforms.Add(vuforiaObservers[i].transform);
         }
+#endif
 
         var zapparTargets = Object.FindObjectsByType<ZapparImageTrackingTarget>(FindObjectsInactive.Include);
         for (int i = 0; i < zapparTargets.Length; i++)
@@ -300,6 +304,7 @@ public static class CardSceneOptimizer
 
     private static void AttachVisibilityControllers()
     {
+#if !UNITY_WEBGL
         var targets = Object.FindObjectsByType<ImageTargetBehaviour>(FindObjectsInactive.Include);
         for (int i = 0; i < targets.Length; i++)
         {
@@ -310,9 +315,11 @@ public static class CardSceneOptimizer
                 t.gameObject.AddComponent<CardVisibilityController>();
             }
         }
+#endif
     }
 }
 
+#if !UNITY_WEBGL
 /// <summary>
 /// Disables child interaction/animation scripts when an ImageTarget is not actively tracked
 /// so untracked cards consume zero Update/LateUpdate CPU time.
@@ -425,3 +432,4 @@ public class CardVisibilityController : MonoBehaviour
         }
     }
 }
+#endif

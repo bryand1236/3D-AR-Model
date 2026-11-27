@@ -1,7 +1,15 @@
 using System.Collections;
+using System.Collections.Generic;
 using System.IO;
+using System.Runtime.InteropServices;
 using UnityEngine;
+using UnityEngine.Rendering;
+#if ENABLE_INPUT_SYSTEM
+using UnityEngine.InputSystem;
+#endif
+#if !UNITY_WEBGL
 using Vuforia;
+#endif
 
 /// <summary>
 /// Provides user-facing AR guidance, camera controls, and high-impact consumer features with Vuforia Engine:
@@ -34,8 +42,8 @@ public class ARGuidanceHUD : MonoBehaviour
     [Tooltip("English guidance text shown when searching for a Wayang card.")]
     public string trackingHintText = "✦  Point camera at Wayang card ✦";
 
-#if UNITY_ANDROID || UNITY_IOS
-    [Tooltip("Show the top-right camera switch button (switches between Front and Back camera). Disabled on mobile as Vuforia requires the rear camera for AR tracking.")]
+#if UNITY_ANDROID || UNITY_IOS || UNITY_WEBGL
+    [Tooltip("Show the top-right camera switch button (switches between Front and Back camera). Disabled on mobile and WebGL.")]
     public bool showCameraSwitchButton = false;
 #else
     [Tooltip("Show the top-right camera switch button (switches between Front and Back camera).")]
@@ -57,6 +65,8 @@ public class ARGuidanceHUD : MonoBehaviour
     [Header("State")]
     private float hintAlpha = 1f;
     private float targetHintAlpha = 1f;
+    private float hintVisibleTimer = 3.5f;
+    private string lastHintStateKey = "";
     private float reticleAlpha = 0.9f;
     private float lostGraceTimer = 10f;
     private string currentTrackedName = "";
@@ -64,16 +74,43 @@ public class ARGuidanceHUD : MonoBehaviour
     private bool isFrontCamera = false;
 
     // Snapshot & Feedback state
+    public enum CaptureMode { Photo = 0, Video = 1 }
+    private CaptureMode currentCaptureMode = CaptureMode.Photo;
+    private bool isSwipeTracking = false;
+    private Vector2 swipeStartPos;
     private bool hideUIForCapture = false;
     private bool isCapturing = false;
+    public static bool IsScreenshotPreviewActive { get; private set; }
+    private Texture2D pendingScreenshotTex;
+    private byte[] pendingScreenshotBytes;
+    private string pendingCachedPath;
+    private string pendingFileName;
+    private GUIStyle previewActionBtnStyle;
     private float flashAlpha = 0f;
     private string toastMessage = "";
     private float toastTimer = 0f;
 
+    // Video Recording state
+    private bool isRecordingVideo = false;
+    private float videoRecordStartTime = 0f;
+    private float videoRecordedDuration = 0f;
+    private bool isVideoPreviewActive = false;
+    private string pendingVideoPath;
+    private string pendingVideoFileName;
+    private Coroutine videoRecordCoroutine;
+    private Texture2D videoRecIconTex;
+    private Texture2D videoStopIconTex;
+    private Texture2D modePillActiveTex;
+    private GUIStyle modeBtnActiveStyle;
+    private GUIStyle modeBtnInactiveStyle;
+    private GUIStyle recBadgeStyle;
+
+#if !UNITY_WEBGL
     private ImageTargetBehaviour[] imageTargets;
     private string[] cachedImageTargetNames;
     private ObserverBehaviour[] observers;
     private string[] cachedObserverNames;
+#endif
 
     // Cached IMGUI state to avoid per-frame GC allocations and style/layout recalculations
     private float lastStyledScale = -1f;
@@ -126,9 +163,10 @@ public class ARGuidanceHUD : MonoBehaviour
     {
         instance = this;
         isMobileDevice = Application.isMobilePlatform;
-#if UNITY_ANDROID || UNITY_IOS
-        // Modern Vuforia Engine on mobile exclusively uses the rear-facing camera for AR image tracking.
+#if UNITY_ANDROID || UNITY_IOS || UNITY_WEBGL
         showCameraSwitchButton = false;
+#endif
+#if UNITY_ANDROID || UNITY_IOS
         isMobileDevice = true;
 #endif
         CreateTextures();
@@ -232,6 +270,56 @@ public class ARGuidanceHUD : MonoBehaviour
         if (bannerPlaqueTex == null) bannerPlaqueTex = tombolBgTex;
 
         reticleTex = MakeReticleTex(120, 160);
+        videoRecIconTex = MakeVideoShutterTex(96, isRecordingIcon: false);
+        videoStopIconTex = MakeVideoShutterTex(96, isRecordingIcon: true);
+        modePillActiveTex = MakePillTex(64, 32, 16, new Color(0.78f, 0.36f, 0.12f, 0.96f), new Color(1.0f, 0.82f, 0.45f, 0.9f), 1);
+    }
+
+    private Texture2D MakeVideoShutterTex(int size, bool isRecordingIcon)
+    {
+        var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+        tex.filterMode = FilterMode.Bilinear;
+        var pix = new Color[size * size];
+        float c = (size - 1) * 0.5f;
+        float outerR = size * 0.47f;
+        float ringInnerR = size * 0.40f;
+        float dotR = size * 0.32f;
+        float stopHalf = size * 0.19f;
+
+        Color white = Color.white;
+        Color red = new Color(0.90f, 0.16f, 0.16f, 1f);
+        Color darkBg = new Color(0.08f, 0.05f, 0.04f, 0.55f);
+
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                float dx = x - c;
+                float dy = y - c;
+                float dist = Mathf.Sqrt(dx * dx + dy * dy);
+
+                if (dist > outerR)
+                {
+                    pix[y * size + x] = Color.clear;
+                }
+                else if (dist >= ringInnerR)
+                {
+                    pix[y * size + x] = white;
+                }
+                else if (isRecordingIcon)
+                {
+                    bool inSquare = Mathf.Abs(dx) <= stopHalf && Mathf.Abs(dy) <= stopHalf;
+                    pix[y * size + x] = inSquare ? red : darkBg;
+                }
+                else
+                {
+                    pix[y * size + x] = dist <= dotR ? red : darkBg;
+                }
+            }
+        }
+        tex.SetPixels(pix);
+        tex.Apply();
+        return tex;
     }
 
     private Texture2D MakeReticleTex(int width, int height)
@@ -429,6 +517,7 @@ public class ARGuidanceHUD : MonoBehaviour
 
     public void RefreshObservers()
     {
+#if !UNITY_WEBGL
         imageTargets = Object.FindObjectsByType<ImageTargetBehaviour>(FindObjectsInactive.Include);
         cachedImageTargetNames = new string[imageTargets.Length];
         for (int i = 0; i < imageTargets.Length; i++)
@@ -459,6 +548,7 @@ public class ARGuidanceHUD : MonoBehaviour
                 cachedObserverNames[i] = formatted;
             }
         }
+#endif
     }
 
     public void NotifyTargetSeen(string targetName)
@@ -483,6 +573,7 @@ public class ARGuidanceHUD : MonoBehaviour
 
     void Update()
     {
+#if !UNITY_WEBGL
         if (imageTargets == null && observers == null)
         {
             RefreshObservers();
@@ -568,9 +659,30 @@ public class ARGuidanceHUD : MonoBehaviour
                 currentTrackedName = "";
             }
         }
+#else
+        if (!hasTrackedCard && !string.IsNullOrEmpty(currentTrackedName))
+        {
+            lostGraceTimer += Time.deltaTime;
+            if (lostGraceTimer > 0.8f)
+            {
+                currentTrackedName = "";
+            }
+        }
+#endif
 
-        targetHintAlpha = 1f;
-        hintAlpha = Mathf.MoveTowards(hintAlpha, targetHintAlpha, Time.deltaTime * 3.5f);
+        string hintKey = (hasTrackedCard ? currentTrackedName : "__HINT__") + "_" + LanguageSwitcher.GlobalLanguageIndex;
+        if (!string.Equals(hintKey, lastHintStateKey))
+        {
+            lastHintStateKey = hintKey;
+            hintVisibleTimer = 3.5f;
+        }
+        if (hintVisibleTimer > 0f)
+        {
+            hintVisibleTimer -= Time.deltaTime;
+        }
+
+        targetHintAlpha = (hintVisibleTimer > 0f && !isRecordingVideo) ? 1f : 0f;
+        hintAlpha = Mathf.MoveTowards(hintAlpha, targetHintAlpha, Time.deltaTime * 2.5f);
 
         float targetReticleAlpha = (!showCenterReticle || (hideReticleWhenTracked && hasTrackedCard)) ? 0f : 0.9f;
         reticleAlpha = Mathf.MoveTowards(reticleAlpha, targetReticleAlpha, Time.deltaTime * 4.0f);
@@ -586,6 +698,84 @@ public class ARGuidanceHUD : MonoBehaviour
         {
             toastTimer -= Time.deltaTime;
         }
+
+        // Swipe gesture to switch between Photo & Video modes in the bottom HUD region
+        HandleCaptureModeSwipe();
+    }
+
+    private void HandleCaptureModeSwipe()
+    {
+        if (!showSnapshotButton || isRecordingVideo || isCapturing || IsScreenshotPreviewActive || isVideoPreviewActive || StartupAssetDownloader.IsModalActive)
+        {
+            isSwipeTracking = false;
+            return;
+        }
+
+        bool pressed = false;
+        bool released = false;
+        Vector2 pos = Vector2.zero;
+
+#if ENABLE_INPUT_SYSTEM
+        if (Pointer.current != null)
+        {
+            pressed = Pointer.current.press.wasPressedThisFrame;
+            released = Pointer.current.press.wasReleasedThisFrame;
+            pos = Pointer.current.position.ReadValue();
+        }
+#elif ENABLE_LEGACY_INPUT_MANAGER
+        if (Input.touchCount > 0)
+        {
+            Touch t = Input.GetTouch(0);
+            pressed = t.phase == TouchPhase.Began;
+            released = t.phase == TouchPhase.Ended || t.phase == TouchPhase.Canceled;
+            pos = t.position;
+        }
+        else
+        {
+            pressed = Input.GetMouseButtonDown(0);
+            released = Input.GetMouseButtonUp(0);
+            pos = Input.mousePosition;
+        }
+#endif
+
+        if (pressed && pos.y <= Screen.height * 0.42f)
+        {
+            isSwipeTracking = true;
+            swipeStartPos = pos;
+        }
+        else if (isSwipeTracking && released)
+        {
+            isSwipeTracking = false;
+            float dx = pos.x - swipeStartPos.x;
+            float dy = Mathf.Abs(pos.y - swipeStartPos.y);
+            float minSwipe = Mathf.Max(45f, Screen.width * 0.08f);
+
+            if (Mathf.Abs(dx) >= minSwipe && Mathf.Abs(dx) > dy * 1.2f)
+            {
+                if (dx < 0f && currentCaptureMode != CaptureMode.Video)
+                {
+                    SetCaptureMode(CaptureMode.Video);
+                }
+                else if (dx > 0f && currentCaptureMode != CaptureMode.Photo)
+                {
+                    SetCaptureMode(CaptureMode.Photo);
+                }
+            }
+        }
+    }
+
+    public void SetCaptureMode(CaptureMode mode)
+    {
+        if (currentCaptureMode == mode || isRecordingVideo) return;
+        currentCaptureMode = mode;
+
+        if (ARAudioManager.Instance != null)
+        {
+            ARAudioManager.Instance.PlayButtonClick();
+        }
+#if UNITY_ANDROID || UNITY_IOS
+        try { Handheld.Vibrate(); } catch {}
+#endif
     }
 
     void OnGUI()
@@ -605,6 +795,26 @@ public class ARGuidanceHUD : MonoBehaviour
         float scale = Mathf.Clamp(Mathf.Max(dpiScale, resScale) * mobileBoost, 1.2f, 3.2f);
 
         InitStyles(scale);
+
+        if (IsScreenshotPreviewActive && pendingScreenshotTex != null)
+        {
+            DrawScreenshotPreviewOverlay(scale);
+
+            if (flashAlpha > 0.01f && flashWhiteTex != null)
+            {
+                Color oldC = GUI.color;
+                GUI.color = new Color(1f, 1f, 1f, flashAlpha);
+                GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), flashWhiteTex);
+                GUI.color = oldC;
+            }
+            return;
+        }
+
+        if (isVideoPreviewActive && !string.IsNullOrEmpty(pendingVideoPath))
+        {
+            DrawVideoPreviewOverlay(scale);
+            return;
+        }
 
         // Mobile-first Safe Area Insets (guards against notches, dynamic islands, punch holes, home bars)
         Rect safeArea = Screen.safeArea;
@@ -665,7 +875,8 @@ public class ARGuidanceHUD : MonoBehaviour
             GUI.Label(labelRect, curCode, langPillLabelStyle);
         }
 
-        // 2. Top-Right: Front/Back Camera Switch Button
+        // 2. Top-Right: Front/Back Camera Switch Button (hidden on WebGL website version)
+#if !UNITY_WEBGL
         float camBtnSize = topBarHeight;
         if (showCameraSwitchButton)
         {
@@ -676,6 +887,7 @@ public class ARGuidanceHUD : MonoBehaviour
                 SwitchCameraFacing();
             }
         }
+#endif
 
         // 3. Top-Middle: Download 3D Models Icon Button (Just a clean download icon)
         if (!StartupAssetDownloader.AreAllModelsCached())
@@ -726,13 +938,18 @@ public class ARGuidanceHUD : MonoBehaviour
         float bannerWidth = Mathf.Clamp(contentSize.x + (isCardTracked ? 48f * scale : 36f * scale), 130f * scale, maxBannerWidth);
         float bannerHeight = (isCardTracked ? 38f : 40f) * scale;
         float bannerX = (Screen.width - bannerWidth) * 0.5f;
-        float bannerY = Screen.height - bannerHeight - bottomMarginSafe;
 
-        // 5. Minimalist B&W Camera Shutter Button: Positioned Directly Above the Title (Centered, Not Overlapping)
+        // 5. Capture Mode Switcher ([ Photo | Video ]) & Shutter Button anchored at the bottom
+        float modeBarHeight = showSnapshotButton ? (28f * scale) : 0f;
+        float modeBarGap = showSnapshotButton ? (8f * scale) : 0f;
         float shutterSize = Mathf.Max(58f * scale, 60f);
         float shutterX = (Screen.width - shutterSize) * 0.5f;
-        float shutterY = bannerY - shutterSize - (10f * scale);
+        float modeBarY = Screen.height - modeBarHeight - bottomMarginSafe;
+        float shutterY = showSnapshotButton ? (modeBarY - shutterSize - modeBarGap) : (Screen.height - bottomMarginSafe);
         Rect shutterRect = new Rect(shutterX, shutterY, shutterSize, shutterSize);
+
+        // Title / Guidance Banner floats above the shutter button and fades out after a few seconds
+        float bannerY = shutterY - bannerHeight - (10f * scale);
 
         // 5b. Centered Rectangular AR Reticle matching Wayang card aspect ratio (3:4 portrait)
         if (showCenterReticle && reticleAlpha > 0.01f && reticleTex != null && Event.current.type == EventType.Repaint)
@@ -763,10 +980,64 @@ public class ARGuidanceHUD : MonoBehaviour
 
         if (showSnapshotButton)
         {
-            if (GUI.Button(shutterRect, GUIContent.none, shutterBtnStyle))
+            if (currentCaptureMode == CaptureMode.Photo)
             {
-                CapturePhoto();
+                if (GUI.Button(shutterRect, GUIContent.none, shutterBtnStyle))
+                {
+                    CapturePhoto();
+                }
             }
+            else
+            {
+                Texture2D vidTex = isRecordingVideo ? videoStopIconTex : videoRecIconTex;
+                if (GUI.Button(shutterRect, GUIContent.none, GUIStyle.none))
+                {
+                    ToggleVideoRecording();
+                }
+                if (vidTex != null && Event.current.type == EventType.Repaint)
+                {
+                    GUI.DrawTexture(shutterRect, vidTex, ScaleMode.ScaleToFit);
+                }
+            }
+
+            // Swipeable / Tappable [ Photo | Video ] Mode Pill
+            if (!isRecordingVideo)
+            {
+                float pillW = 148f * scale;
+                float pillX = (Screen.width - pillW) * 0.5f;
+                Rect modePillRect = new Rect(pillX, modeBarY, pillW, modeBarHeight);
+                GUI.Box(modePillRect, GUIContent.none, langPillBtnStyle);
+
+                string photoLabel = LanguageSwitcher.GlobalLanguageIndex == 1 ? "Photo" : "Foto";
+                string videoLabel = "Video";
+                float halfW = (pillW - 6f * scale) * 0.5f;
+                float pad = 3f * scale;
+
+                Rect photoRect = new Rect(pillX + pad, modeBarY + pad, halfW, modeBarHeight - pad * 2f);
+                Rect videoRect = new Rect(pillX + pad + halfW, modeBarY + pad, halfW, modeBarHeight - pad * 2f);
+
+                if (GUI.Button(photoRect, photoLabel, currentCaptureMode == CaptureMode.Photo ? modeBtnActiveStyle : modeBtnInactiveStyle))
+                {
+                    SetCaptureMode(CaptureMode.Photo);
+                }
+                if (GUI.Button(videoRect, videoLabel, currentCaptureMode == CaptureMode.Video ? modeBtnActiveStyle : modeBtnInactiveStyle))
+                {
+                    SetCaptureMode(CaptureMode.Video);
+                }
+            }
+        }
+
+        // Live Recording Timer Pill at Top-Center
+        if (isRecordingVideo)
+        {
+            float elapsed = Time.realtimeSinceStartup - videoRecordStartTime;
+            int mins = Mathf.FloorToInt(elapsed / 60f);
+            int secs = Mathf.FloorToInt(elapsed % 60f);
+            string recText = $"● REC  {mins:00}:{secs:00}";
+            float recW = 120f * scale;
+            float recH = 30f * scale;
+            Rect recRect = new Rect((Screen.width - recW) * 0.5f, topBarY + topBarHeight + (8f * scale), recW, recH);
+            GUI.Box(recRect, recText, recBadgeStyle);
         }
 
         // 6. Floating Name Plate & Guidance Pill (Rendered below the shutter button)
@@ -887,8 +1158,10 @@ public class ARGuidanceHUD : MonoBehaviour
             ARAudioManager.Instance.PlayButtonClick();
         }
 
+#if UNITY_ANDROID || UNITY_IOS || UNITY_WEBGL
 #if UNITY_ANDROID || UNITY_IOS
         try { Handheld.Vibrate(); } catch {}
+#endif
         string rearOnlyMsg;
         switch (LanguageSwitcher.GlobalLanguageIndex)
         {
@@ -979,8 +1252,19 @@ public class ARGuidanceHUD : MonoBehaviour
 #endif
     }
 
+#if UNITY_WEBGL && !UNITY_EDITOR
+    [DllImport("__Internal")]
+    private static extern void WayangSavePngToBrowser(byte[] data, int length, string fileName);
+
+    [DllImport("__Internal")]
+    private static extern int WayangStartVideoRecording();
+
+    [DllImport("__Internal")]
+    private static extern int WayangStopVideoRecording();
+#endif
+
     /// <summary>
-    /// Snaps a clean AR photo without any UI buttons, saves to Gallery/Pictures, and triggers visual feedback.
+    /// Snaps a clean AR photo without any UI buttons, caches it locally, shows a preview, and lets the user save it.
     /// </summary>
     public void CapturePhoto()
     {
@@ -1002,60 +1286,276 @@ public class ARGuidanceHUD : MonoBehaviour
         try { Handheld.Vibrate(); } catch {}
 #endif
 
-        // Hide UI for a pristine, clean photo
-        hideUIForCapture = true;
-        yield return null;
-        yield return new WaitForEndOfFrame();
+        Texture2D screenTex = null;
+        byte[] pngBytes = null;
 
-        // Capture screen texture directly from backbuffer
-        RenderTexture.active = null;
-        Texture2D screenTex = ScreenCapture.CaptureScreenshotAsTexture();
-        byte[] pngBytes = screenTex != null ? screenTex.EncodeToPNG() : null;
-        if (screenTex != null)
+        try
         {
-            Destroy(screenTex);
+            // Hide UI for a pristine, clean photo
+            hideUIForCapture = true;
+            yield return null;
+            yield return new WaitForEndOfFrame();
+
+            int w = Mathf.Max(1, Screen.width);
+            int h = Mathf.Max(1, Screen.height);
+
+            // Primary capture: ReadPixels from active backbuffer (reliable on URP Android & WebGL)
+            try
+            {
+                RenderTexture.active = null;
+                screenTex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+                screenTex.ReadPixels(new Rect(0, 0, w, h), 0, 0, false);
+                screenTex.Apply(false, false);
+                pngBytes = ImageConversion.EncodeToPNG(screenTex);
+            }
+            catch (System.Exception ex)
+            {
+                Debug.LogWarning("[ARGuidanceHUD] ReadPixels capture failed, trying ScreenCapture fallback: " + ex.Message);
+                if (screenTex != null)
+                {
+                    Destroy(screenTex);
+                    screenTex = null;
+                }
+                pngBytes = null;
+            }
+
+            // Fallback capture: ScreenCapture.CaptureScreenshotAsTexture
+            if (screenTex == null || pngBytes == null || pngBytes.Length == 0)
+            {
+                try
+                {
+                    Texture2D fallbackTex = ScreenCapture.CaptureScreenshotAsTexture();
+                    if (fallbackTex != null)
+                    {
+                        byte[] fallbackBytes = ImageConversion.EncodeToPNG(fallbackTex);
+                        if (fallbackBytes != null && fallbackBytes.Length > 0)
+                        {
+                            screenTex = fallbackTex;
+                            pngBytes = fallbackBytes;
+                        }
+                        else
+                        {
+                            Destroy(fallbackTex);
+                        }
+                    }
+                }
+                catch (System.Exception ex)
+                {
+                    Debug.LogError("[ARGuidanceHUD] ScreenCapture fallback failed: " + ex.Message);
+                }
+            }
+        }
+        finally
+        {
+            hideUIForCapture = false;
+            isCapturing = false;
         }
 
-        hideUIForCapture = false;
-        isCapturing = false;
+        if (screenTex == null || pngBytes == null || pngBytes.Length == 0)
+        {
+            if (screenTex != null) Destroy(screenTex);
+            string failToast;
+            switch (LanguageSwitcher.GlobalLanguageIndex)
+            {
+                case 1: failToast = "⚠ Failed to capture photo"; break;
+                case 2: failToast = "⚠ Gagal njupuk foto"; break;
+                default: failToast = "⚠ Gagal mengambil foto"; break;
+            }
+            ShowToast(failToast, 2.2f);
+            yield break;
+        }
 
+        // Save immediately to the app's own cache directory
         string timestamp = System.DateTime.Now.ToString("yyyyMMdd_HHmmss");
         string fileDisplayName = $"WayangAR_{timestamp}.png";
-        string savedLocation = "";
+        string cachedPath = "";
+        try
+        {
+            string cacheDir = Path.Combine(Application.persistentDataPath, "Screenshots");
+            if (!Directory.Exists(cacheDir)) Directory.CreateDirectory(cacheDir);
+            cachedPath = Path.Combine(cacheDir, fileDisplayName);
+            File.WriteAllBytes(cachedPath, pngBytes);
+        }
+        catch (System.Exception ex)
+        {
+            Debug.LogWarning("[ARGuidanceHUD] Cache write warning: " + ex.Message);
+        }
 
-#if UNITY_ANDROID && !UNITY_EDITOR
-        savedLocation = SaveToAndroidCameraFolder(pngBytes, fileDisplayName);
+        DiscardPendingScreenshot(deleteCachedFile: true);
+        pendingScreenshotTex = screenTex;
+        pendingScreenshotBytes = pngBytes;
+        pendingCachedPath = cachedPath;
+        pendingFileName = fileDisplayName;
+        IsScreenshotPreviewActive = true;
+        flashAlpha = 0.85f;
+    }
+
+    private void DrawScreenshotPreviewOverlay(float scale)
+    {
+        if (previewActionBtnStyle == null)
+        {
+            previewActionBtnStyle = new GUIStyle(GUI.skin.button);
+            previewActionBtnStyle.normal.background = simplePillTex;
+            previewActionBtnStyle.hover.background = simplePillPressedTex;
+            previewActionBtnStyle.active.background = simplePillPressedTex;
+            previewActionBtnStyle.normal.textColor = new Color(0.98f, 0.94f, 0.86f, 1f);
+            previewActionBtnStyle.hover.textColor = Color.white;
+            previewActionBtnStyle.active.textColor = Color.white;
+            previewActionBtnStyle.alignment = TextAnchor.MiddleCenter;
+            previewActionBtnStyle.fontStyle = FontStyle.Bold;
+            previewActionBtnStyle.border = new RectOffset(20, 20, 14, 14);
+        }
+        previewActionBtnStyle.fontSize = Mathf.RoundToInt(14f * scale);
+
+        // Dimmed backdrop
+        Color prevColor = GUI.color;
+        if (flashWhiteTex != null)
+        {
+            GUI.color = new Color(0f, 0f, 0f, 0.72f);
+            GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), flashWhiteTex);
+            GUI.color = prevColor;
+        }
+
+        float cardW = Mathf.Min(Screen.width * 0.86f, 340f * scale);
+        float cardH = Mathf.Min(Screen.height * 0.74f, 470f * scale);
+        float cardX = (Screen.width - cardW) * 0.5f;
+        float cardY = (Screen.height - cardH) * 0.5f;
+        GUI.Box(new Rect(cardX, cardY, cardW, cardH), GUIContent.none, pillBgTex != null ? hintBoxStyle : GUI.skin.box);
+
+        float pad = 14f * scale;
+        float btnH = 40f * scale;
+        float promptH = 28f * scale;
+        float imgAreaH = Mathf.Max(80f, cardH - (pad * 4f + promptH + btnH));
+
+        Rect imgRect = new Rect(cardX + pad, cardY + pad, cardW - pad * 2f, imgAreaH);
+        GUI.DrawTexture(imgRect, pendingScreenshotTex, ScaleMode.ScaleToFit);
+
+        string promptMsg;
+        string saveLabel;
+        string discardLabel;
+        switch (LanguageSwitcher.GlobalLanguageIndex)
+        {
+            case 1:
+                promptMsg = "Save this photo to Gallery?";
+                saveLabel = "Save";
+                discardLabel = "Discard";
+                break;
+            case 2:
+                promptMsg = "Simpen foto iki menyang Galeri?";
+                saveLabel = "Simpen";
+                discardLabel = "Batal";
+                break;
+            default:
+                promptMsg = "Simpan foto ini ke Galeri?";
+                saveLabel = "Simpan";
+                discardLabel = "Batal";
+                break;
+        }
+
+        Rect promptRect = new Rect(cardX + pad, imgRect.yMax + pad * 0.6f, cardW - pad * 2f, promptH);
+        GUI.Label(promptRect, promptMsg, toastLabelStyle != null ? toastLabelStyle : GUI.skin.label);
+
+        float gap = 10f * scale;
+        float btnW = (cardW - pad * 2f - gap) * 0.5f;
+        float btnY = cardY + cardH - pad - btnH;
+
+        if (GUI.Button(new Rect(cardX + pad, btnY, btnW, btnH), discardLabel, previewActionBtnStyle))
+        {
+            if (ARAudioManager.Instance != null) ARAudioManager.Instance.PlayButtonClick();
+            DiscardPendingScreenshot();
+        }
+
+        if (GUI.Button(new Rect(cardX + pad + btnW + gap, btnY, btnW, btnH), saveLabel, previewActionBtnStyle))
+        {
+            if (ARAudioManager.Instance != null) ARAudioManager.Instance.PlayButtonClick();
+            ConfirmSavePendingScreenshot();
+        }
+    }
+
+    private void DiscardPendingScreenshot(bool deleteCachedFile = true)
+    {
+        if (pendingScreenshotTex != null)
+        {
+            Destroy(pendingScreenshotTex);
+            pendingScreenshotTex = null;
+        }
+        if (deleteCachedFile && !string.IsNullOrEmpty(pendingCachedPath))
+        {
+            try
+            {
+                if (File.Exists(pendingCachedPath)) File.Delete(pendingCachedPath);
+            }
+            catch {}
+        }
+        pendingScreenshotBytes = null;
+        pendingCachedPath = null;
+        pendingFileName = null;
+        IsScreenshotPreviewActive = false;
+    }
+
+    private void ConfirmSavePendingScreenshot()
+    {
+        byte[] pngBytes = pendingScreenshotBytes;
+        string fileDisplayName = !string.IsNullOrEmpty(pendingFileName)
+            ? pendingFileName
+            : $"WayangAR_{System.DateTime.Now:yyyyMMdd_HHmmss}.png";
+        string cachedPath = pendingCachedPath;
+
+        // Keep the cached file in app cache; only clear preview state
+        DiscardPendingScreenshot(deleteCachedFile: false);
+        if (pngBytes == null || pngBytes.Length == 0) return;
+
+#if UNITY_WEBGL && !UNITY_EDITOR
+        try
+        {
+            WayangSavePngToBrowser(pngBytes, pngBytes.Length, fileDisplayName);
+        }
+        catch (System.Exception ex)
+        {
+            Debug.LogError("[ARGuidanceHUD] WebGL save error: " + ex.Message);
+        }
+        ShowPhotoSavedToast();
+        Debug.Log("[ARGuidanceHUD] WebGL screenshot cached & download triggered: " + cachedPath);
+#elif UNITY_ANDROID && !UNITY_EDITOR
+        string requiredPerm = GetAndroidMediaPermission();
+        if (!UnityEngine.Android.Permission.HasUserAuthorizedPermission(requiredPerm))
+        {
+            var callbacks = new UnityEngine.Android.PermissionCallbacks();
+            callbacks.PermissionGranted += _ => SaveAndroidAndToast(pngBytes, fileDisplayName, cachedPath);
+            callbacks.PermissionDenied += _ => SaveAndroidAndToast(pngBytes, fileDisplayName, cachedPath);
+            UnityEngine.Android.Permission.RequestUserPermission(requiredPerm, callbacks);
+            return;
+        }
+        SaveAndroidAndToast(pngBytes, fileDisplayName, cachedPath);
 #elif UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+        string savedLocation = cachedPath;
         try
         {
             string myPics = System.Environment.GetFolderPath(System.Environment.SpecialFolder.MyPictures);
             string saveDir = !string.IsNullOrEmpty(myPics) ? Path.Combine(myPics, "WayangAR") : Path.Combine(Application.persistentDataPath, "Screenshots");
             if (!Directory.Exists(saveDir)) Directory.CreateDirectory(saveDir);
             savedLocation = Path.Combine(saveDir, fileDisplayName);
-            if (pngBytes != null) File.WriteAllBytes(savedLocation, pngBytes);
+            File.WriteAllBytes(savedLocation, pngBytes);
         }
         catch (System.Exception ex)
         {
             Debug.LogError("[ARGuidanceHUD] Standalone save error: " + ex.Message);
         }
+        ShowPhotoSavedToast();
+        Debug.Log("[ARGuidanceHUD] Foto tersimpan di: " + savedLocation);
 #else
-        try
-        {
-            string saveDir = Path.Combine(Application.persistentDataPath, "Screenshots");
-            if (!Directory.Exists(saveDir)) Directory.CreateDirectory(saveDir);
-            savedLocation = Path.Combine(saveDir, fileDisplayName);
-            if (pngBytes != null) File.WriteAllBytes(savedLocation, pngBytes);
-        }
-        catch {}
+        ShowPhotoSavedToast();
+        Debug.Log("[ARGuidanceHUD] Foto tersimpan di cache: " + cachedPath);
 #endif
+    }
 
-        // Visual flash & confirmation toast
-        flashAlpha = 0.85f;
+    private void ShowPhotoSavedToast()
+    {
         string photoToast;
         switch (LanguageSwitcher.GlobalLanguageIndex)
         {
             case 1:
-                photoToast = "📸 Photo Saved to Camera Roll!";
+                photoToast = "📸 Photo Saved to Gallery!";
                 break;
             case 2:
                 photoToast = "📸 Foto Kasimpen ing Galeri!";
@@ -1065,7 +1565,538 @@ public class ARGuidanceHUD : MonoBehaviour
                 break;
         }
         ShowToast(photoToast, 2.8f);
+    }
+
+#if UNITY_ANDROID && !UNITY_EDITOR
+    private static string GetAndroidMediaPermission()
+    {
+        try
+        {
+            using (var versionClass = new AndroidJavaClass("android.os.Build$VERSION"))
+            {
+                int sdkInt = versionClass.GetStatic<int>("SDK_INT");
+                if (sdkInt >= 33)
+                {
+                    return "android.permission.READ_MEDIA_IMAGES";
+                }
+            }
+        }
+        catch {}
+        return UnityEngine.Android.Permission.ExternalStorageWrite;
+    }
+
+    private void SaveAndroidAndToast(byte[] pngBytes, string fileDisplayName, string cachedPath)
+    {
+        string savedLocation = SaveToAndroidCameraFolder(pngBytes, fileDisplayName);
+        if (string.IsNullOrEmpty(savedLocation))
+        {
+            savedLocation = cachedPath;
+        }
+        ShowPhotoSavedToast();
         Debug.Log("[ARGuidanceHUD] Foto tersimpan di: " + savedLocation);
+    }
+#endif
+
+    public void ToggleVideoRecording()
+    {
+        if (isRecordingVideo)
+        {
+            StopVideoRecording();
+        }
+        else
+        {
+            StartVideoRecording();
+        }
+    }
+
+    public void StartVideoRecording()
+    {
+        if (isRecordingVideo || isCapturing) return;
+
+        if (ARAudioManager.Instance != null)
+        {
+            ARAudioManager.Instance.PlayButtonClick();
+        }
+#if UNITY_ANDROID || UNITY_IOS
+        try { Handheld.Vibrate(); } catch {}
+#endif
+
+#if UNITY_WEBGL && !UNITY_EDITOR
+        int started = WayangStartVideoRecording();
+        if (started == 1)
+        {
+            isRecordingVideo = true;
+            videoRecordStartTime = Time.realtimeSinceStartup;
+        }
+        else
+        {
+            string msg = LanguageSwitcher.GlobalLanguageIndex == 1
+                ? "⚠ Video recording not supported on this browser"
+                : "⚠ Perekaman video tidak didukung di browser ini";
+            ShowToast(msg, 2.5f);
+        }
+#else
+        if (videoRecordCoroutine != null)
+        {
+            StopCoroutine(videoRecordCoroutine);
+        }
+        videoRecordCoroutine = StartCoroutine(RecordVideoRoutine());
+#endif
+    }
+
+    public void StopVideoRecording()
+    {
+        if (!isRecordingVideo) return;
+
+        if (ARAudioManager.Instance != null)
+        {
+            ARAudioManager.Instance.PlayButtonClick();
+        }
+#if UNITY_ANDROID || UNITY_IOS
+        try { Handheld.Vibrate(); } catch {}
+#endif
+
+        videoRecordedDuration = Mathf.Max(0.1f, Time.realtimeSinceStartup - videoRecordStartTime);
+        isRecordingVideo = false;
+
+#if UNITY_WEBGL && !UNITY_EDITOR
+        WayangStopVideoRecording();
+#endif
+    }
+
+#if !UNITY_WEBGL || UNITY_EDITOR
+    private IEnumerator RecordVideoRoutine()
+    {
+        string videoDir = Path.Combine(Application.persistentDataPath, "Videos");
+        if (!Directory.Exists(videoDir)) Directory.CreateDirectory(videoDir);
+
+        string timestamp = System.DateTime.Now.ToString("yyyyMMdd_HHmmss");
+#if UNITY_ANDROID && !UNITY_EDITOR
+        string fileName = $"WayangAR_{timestamp}.mp4";
+#else
+        string fileName = $"WayangAR_{timestamp}.avi";
+#endif
+        string outputPath = Path.Combine(videoDir, fileName);
+
+        int maxDim = 720;
+        float scaleFactor = Mathf.Min(1f, (float)maxDim / Mathf.Max(Screen.width, Screen.height));
+        int recW = Mathf.Max(16, (Mathf.RoundToInt(Screen.width * scaleFactor)) & ~1);
+        int recH = Mathf.Max(16, (Mathf.RoundToInt(Screen.height * scaleFactor)) & ~1);
+        const int targetFps = 20;
+        float frameInterval = 1f / targetFps;
+
+#if UNITY_ANDROID && !UNITY_EDITOR
+        AndroidJavaObject androidRecorder = null;
+        try
+        {
+            androidRecorder = new AndroidJavaObject("com.wayangreal.ar.WayangVideoRecorder");
+            if (!androidRecorder.Call<bool>("start", outputPath, recW, recH, targetFps, 3000000))
+            {
+                androidRecorder.Dispose();
+                androidRecorder = null;
+            }
+        }
+        catch (System.Exception ex)
+        {
+            Debug.LogError("[ARGuidanceHUD] Android video start error: " + ex.Message);
+            androidRecorder = null;
+        }
+
+        if (androidRecorder == null)
+        {
+            ShowToast(LanguageSwitcher.GlobalLanguageIndex == 1 ? "⚠ Failed to start video recording" : "⚠ Gagal memulai rekam video", 2.4f);
+            videoRecordCoroutine = null;
+            yield break;
+        }
+#else
+        var aviFrames = new List<byte[]>();
+        Texture2D readTex = new Texture2D(recW, recH, TextureFormat.RGB24, false);
+#endif
+
+        RenderTexture rt = RenderTexture.GetTemporary(recW, recH, 0, RenderTextureFormat.ARGB32);
+        isRecordingVideo = true;
+        videoRecordStartTime = Time.realtimeSinceStartup;
+        float nextCaptureTime = Time.realtimeSinceStartup;
+
+        while (isRecordingVideo)
+        {
+            yield return new WaitForEndOfFrame();
+            if (!isRecordingVideo) break;
+
+            float now = Time.realtimeSinceStartup;
+            if (now < nextCaptureTime) continue;
+            nextCaptureTime = now + frameInterval;
+
+            try
+            {
+                ScreenCapture.CaptureScreenshotIntoRenderTexture(rt);
+#if UNITY_ANDROID && !UNITY_EDITOR
+                var req = AsyncGPUReadback.Request(rt, 0, TextureFormat.RGBA32);
+                req.WaitForCompletion();
+                if (!req.hasError && androidRecorder != null)
+                {
+                    var nativeData = req.GetData<byte>();
+                    sbyte[] sbytes = new sbyte[nativeData.Length];
+                    byte[] managed = nativeData.ToArray();
+                    System.Buffer.BlockCopy(managed, 0, sbytes, 0, managed.Length);
+                    long ptsUs = (long)((now - videoRecordStartTime) * 1000000.0);
+                    androidRecorder.Call("encodeFrame", sbytes, ptsUs);
+                }
+#else
+                RenderTexture prev = RenderTexture.active;
+                RenderTexture.active = rt;
+                readTex.ReadPixels(new Rect(0, 0, recW, recH), 0, 0, false);
+                readTex.Apply(false, false);
+                RenderTexture.active = prev;
+                byte[] jpg = ImageConversion.EncodeToJPG(readTex, 75);
+                if (jpg != null && jpg.Length > 0)
+                {
+                    aviFrames.Add(jpg);
+                }
+#endif
+            }
+            catch (System.Exception ex)
+            {
+                Debug.LogWarning("[ARGuidanceHUD] Frame capture warning: " + ex.Message);
+            }
+        }
+
+        RenderTexture.ReleaseTemporary(rt);
+
+#if UNITY_ANDROID && !UNITY_EDITOR
+        try
+        {
+            androidRecorder.Call("stop");
+            androidRecorder.Dispose();
+        }
+        catch {}
+#else
+        Destroy(readTex);
+        if (aviFrames.Count > 0)
+        {
+            WriteMjpegAvi(outputPath, recW, recH, targetFps, aviFrames);
+        }
+#endif
+
+        videoRecordCoroutine = null;
+
+        if (File.Exists(outputPath) && new FileInfo(outputPath).Length > 0)
+        {
+            DiscardPendingVideo(deleteCachedFile: true);
+            pendingVideoPath = outputPath;
+            pendingVideoFileName = fileName;
+            isVideoPreviewActive = true;
+            IsScreenshotPreviewActive = true;
+        }
+        else
+        {
+            ShowToast(LanguageSwitcher.GlobalLanguageIndex == 1 ? "⚠ Failed to save video" : "⚠ Gagal menyimpan video", 2.2f);
+        }
+    }
+
+#if !UNITY_ANDROID || UNITY_EDITOR
+    private static void WriteMjpegAvi(string path, int width, int height, int fps, List<byte[]> jpegFrames)
+    {
+        try
+        {
+            using (var fs = new FileStream(path, FileMode.Create, FileAccess.Write))
+            using (var bw = new BinaryWriter(fs))
+            {
+                int frameCount = jpegFrames.Count;
+                int usPerFrame = 1000000 / Mathf.Max(1, fps);
+
+                long moviDataSize = 4; // "movi"
+                for (int i = 0; i < frameCount; i++)
+                {
+                    int len = jpegFrames[i].Length;
+                    moviDataSize += 8 + len + (len & 1);
+                }
+
+                long hdrlSize = 4 + (8 + 56) + (8 + 4 + 8 + 56 + 8 + 40);
+                long riffSize = 4 + (8 + hdrlSize) + (8 + moviDataSize);
+
+                bw.Write(System.Text.Encoding.ASCII.GetBytes("RIFF"));
+                bw.Write((int)riffSize);
+                bw.Write(System.Text.Encoding.ASCII.GetBytes("AVI "));
+
+                bw.Write(System.Text.Encoding.ASCII.GetBytes("LIST"));
+                bw.Write((int)hdrlSize);
+                bw.Write(System.Text.Encoding.ASCII.GetBytes("hdrl"));
+
+                bw.Write(System.Text.Encoding.ASCII.GetBytes("avih"));
+                bw.Write(56);
+                bw.Write(usPerFrame);
+                bw.Write(width * height * 3);
+                bw.Write(0);
+                bw.Write(0x10);
+                bw.Write(frameCount);
+                bw.Write(0);
+                bw.Write(1);
+                bw.Write(width * height * 3);
+                bw.Write(width);
+                bw.Write(height);
+                bw.Write(0); bw.Write(0); bw.Write(0); bw.Write(0);
+
+                bw.Write(System.Text.Encoding.ASCII.GetBytes("LIST"));
+                bw.Write(4 + 8 + 56 + 8 + 40);
+                bw.Write(System.Text.Encoding.ASCII.GetBytes("strl"));
+
+                bw.Write(System.Text.Encoding.ASCII.GetBytes("strh"));
+                bw.Write(56);
+                bw.Write(System.Text.Encoding.ASCII.GetBytes("vids"));
+                bw.Write(System.Text.Encoding.ASCII.GetBytes("MJPG"));
+                bw.Write(0);
+                bw.Write((short)0); bw.Write((short)0);
+                bw.Write(0);
+                bw.Write(1);
+                bw.Write(fps);
+                bw.Write(0);
+                bw.Write(frameCount);
+                bw.Write(width * height * 3);
+                bw.Write(0);
+                bw.Write(0);
+                bw.Write((short)0); bw.Write((short)0); bw.Write((short)width); bw.Write((short)height);
+
+                bw.Write(System.Text.Encoding.ASCII.GetBytes("strf"));
+                bw.Write(40);
+                bw.Write(40);
+                bw.Write(width);
+                bw.Write(height);
+                bw.Write((short)1);
+                bw.Write((short)24);
+                bw.Write(System.Text.Encoding.ASCII.GetBytes("MJPG"));
+                bw.Write(width * height * 3);
+                bw.Write(0); bw.Write(0); bw.Write(0); bw.Write(0);
+
+                bw.Write(System.Text.Encoding.ASCII.GetBytes("LIST"));
+                bw.Write((int)moviDataSize);
+                bw.Write(System.Text.Encoding.ASCII.GetBytes("movi"));
+
+                byte[] chunkId = System.Text.Encoding.ASCII.GetBytes("00dc");
+                for (int i = 0; i < frameCount; i++)
+                {
+                    byte[] frame = jpegFrames[i];
+                    bw.Write(chunkId);
+                    bw.Write(frame.Length);
+                    bw.Write(frame);
+                    if ((frame.Length & 1) == 1) bw.Write((byte)0);
+                }
+            }
+        }
+        catch (System.Exception ex)
+        {
+            Debug.LogError("[ARGuidanceHUD] AVI write error: " + ex.Message);
+        }
+    }
+#endif
+#endif
+
+    private void DrawVideoPreviewOverlay(float scale)
+    {
+        if (previewActionBtnStyle == null)
+        {
+            previewActionBtnStyle = new GUIStyle(GUI.skin.button);
+            previewActionBtnStyle.normal.background = simplePillTex;
+            previewActionBtnStyle.hover.background = simplePillPressedTex;
+            previewActionBtnStyle.active.background = simplePillPressedTex;
+            previewActionBtnStyle.normal.textColor = new Color(0.98f, 0.94f, 0.86f, 1f);
+            previewActionBtnStyle.hover.textColor = Color.white;
+            previewActionBtnStyle.active.textColor = Color.white;
+            previewActionBtnStyle.alignment = TextAnchor.MiddleCenter;
+            previewActionBtnStyle.fontStyle = FontStyle.Bold;
+            previewActionBtnStyle.border = new RectOffset(20, 20, 14, 14);
+        }
+        previewActionBtnStyle.fontSize = Mathf.RoundToInt(14f * scale);
+
+        Color prevColor = GUI.color;
+        if (flashWhiteTex != null)
+        {
+            GUI.color = new Color(0f, 0f, 0f, 0.72f);
+            GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), flashWhiteTex);
+            GUI.color = prevColor;
+        }
+
+        float cardW = Mathf.Min(Screen.width * 0.86f, 330f * scale);
+        float cardH = 190f * scale;
+        float cardX = (Screen.width - cardW) * 0.5f;
+        float cardY = (Screen.height - cardH) * 0.5f;
+        GUI.Box(new Rect(cardX, cardY, cardW, cardH), GUIContent.none, pillBgTex != null ? hintBoxStyle : GUI.skin.box);
+
+        float pad = 16f * scale;
+        float btnH = 42f * scale;
+
+        string title = LanguageSwitcher.GlobalLanguageIndex == 1
+            ? "Video Recorded"
+            : (LanguageSwitcher.GlobalLanguageIndex == 2 ? "Video Kasimpen" : "Video Direkam");
+        GUI.Label(new Rect(cardX + pad, cardY + pad, cardW - pad * 2f, 28f * scale), $"🎬  {title}", wayangNameStyle);
+
+        long sizeBytes = File.Exists(pendingVideoPath) ? new FileInfo(pendingVideoPath).Length : 0;
+        string sizeStr = sizeBytes >= 1024 * 1024 ? $"{sizeBytes / (1024f * 1024f):F1} MB" : $"{Mathf.Max(1, Mathf.RoundToInt(sizeBytes / 1024f))} KB";
+        string infoMsg = $"{videoRecordedDuration:F1}s  •  {sizeStr}";
+        GUI.Label(new Rect(cardX + pad, cardY + pad + 34f * scale, cardW - pad * 2f, 24f * scale), infoMsg, toastLabelStyle != null ? toastLabelStyle : GUI.skin.label);
+
+        string promptMsg = LanguageSwitcher.GlobalLanguageIndex == 1
+            ? "Save this video to Gallery?"
+            : (LanguageSwitcher.GlobalLanguageIndex == 2 ? "Simpen video iki menyang Galeri?" : "Simpan video ini ke Galeri?");
+        GUI.Label(new Rect(cardX + pad, cardY + pad + 64f * scale, cardW - pad * 2f, 26f * scale), promptMsg, hintLabelStyle != null ? hintLabelStyle : GUI.skin.label);
+
+        string saveLabel = LanguageSwitcher.GlobalLanguageIndex == 1 ? "Save" : (LanguageSwitcher.GlobalLanguageIndex == 2 ? "Simpen" : "Simpan");
+        string discardLabel = LanguageSwitcher.GlobalLanguageIndex == 1 ? "Discard" : "Batal";
+
+        float gap = 10f * scale;
+        float btnW = (cardW - pad * 2f - gap) * 0.5f;
+        float btnY = cardY + cardH - pad - btnH;
+
+        if (GUI.Button(new Rect(cardX + pad, btnY, btnW, btnH), discardLabel, previewActionBtnStyle))
+        {
+            if (ARAudioManager.Instance != null) ARAudioManager.Instance.PlayButtonClick();
+            DiscardPendingVideo(deleteCachedFile: true);
+        }
+
+        if (GUI.Button(new Rect(cardX + pad + btnW + gap, btnY, btnW, btnH), saveLabel, previewActionBtnStyle))
+        {
+            if (ARAudioManager.Instance != null) ARAudioManager.Instance.PlayButtonClick();
+            ConfirmSavePendingVideo();
+        }
+    }
+
+    private void DiscardPendingVideo(bool deleteCachedFile = true)
+    {
+        if (deleteCachedFile && !string.IsNullOrEmpty(pendingVideoPath))
+        {
+            try
+            {
+                if (File.Exists(pendingVideoPath)) File.Delete(pendingVideoPath);
+            }
+            catch {}
+        }
+        pendingVideoPath = null;
+        pendingVideoFileName = null;
+        isVideoPreviewActive = false;
+        if (pendingScreenshotTex == null)
+        {
+            IsScreenshotPreviewActive = false;
+        }
+    }
+
+    private void ConfirmSavePendingVideo()
+    {
+        string cachedPath = pendingVideoPath;
+        string fileName = !string.IsNullOrEmpty(pendingVideoFileName) ? pendingVideoFileName : $"WayangAR_{System.DateTime.Now:yyyyMMdd_HHmmss}.mp4";
+        DiscardPendingVideo(deleteCachedFile: false);
+
+        if (string.IsNullOrEmpty(cachedPath) || !File.Exists(cachedPath)) return;
+
+#if UNITY_ANDROID && !UNITY_EDITOR
+        string requiredPerm = GetAndroidVideoPermission();
+        if (!UnityEngine.Android.Permission.HasUserAuthorizedPermission(requiredPerm))
+        {
+            var callbacks = new UnityEngine.Android.PermissionCallbacks();
+            callbacks.PermissionGranted += _ => SaveAndroidVideoAndToast(cachedPath, fileName);
+            callbacks.PermissionDenied += _ => SaveAndroidVideoAndToast(cachedPath, fileName);
+            UnityEngine.Android.Permission.RequestUserPermission(requiredPerm, callbacks);
+            return;
+        }
+        SaveAndroidVideoAndToast(cachedPath, fileName);
+#elif UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+        try
+        {
+            string myVideos = System.Environment.GetFolderPath(System.Environment.SpecialFolder.MyVideos);
+            string saveDir = !string.IsNullOrEmpty(myVideos) ? Path.Combine(myVideos, "WayangAR") : Path.Combine(Application.persistentDataPath, "Videos");
+            if (!Directory.Exists(saveDir)) Directory.CreateDirectory(saveDir);
+            string dest = Path.Combine(saveDir, fileName);
+            File.Copy(cachedPath, dest, true);
+            Debug.Log("[ARGuidanceHUD] Video saved to: " + dest);
+        }
+        catch (System.Exception ex)
+        {
+            Debug.LogError("[ARGuidanceHUD] Standalone video save error: " + ex.Message);
+        }
+        ShowVideoSavedToast();
+#else
+        ShowVideoSavedToast();
+#endif
+    }
+
+    private void ShowVideoSavedToast()
+    {
+        string msg;
+        switch (LanguageSwitcher.GlobalLanguageIndex)
+        {
+            case 1: msg = "🎬 Video Saved to Gallery!"; break;
+            case 2: msg = "🎬 Video Kasimpen ing Galeri!"; break;
+            default: msg = "🎬 Video Berhasil Disimpan di Galeri!"; break;
+        }
+        ShowToast(msg, 2.8f);
+    }
+
+#if UNITY_ANDROID && !UNITY_EDITOR
+    private static string GetAndroidVideoPermission()
+    {
+        try
+        {
+            using (var versionClass = new AndroidJavaClass("android.os.Build$VERSION"))
+            {
+                if (versionClass.GetStatic<int>("SDK_INT") >= 33)
+                {
+                    return "android.permission.READ_MEDIA_VIDEO";
+                }
+            }
+        }
+        catch {}
+        return UnityEngine.Android.Permission.ExternalStorageWrite;
+    }
+
+    private void SaveAndroidVideoAndToast(string cachedPath, string fileName)
+    {
+        try
+        {
+            using (var unityPlayer = new AndroidJavaClass("com.unity3d.player.UnityPlayer"))
+            using (var activity = unityPlayer.GetStatic<AndroidJavaObject>("currentActivity"))
+            using (var contentResolver = activity.Call<AndroidJavaObject>("getContentResolver"))
+            using (var values = new AndroidJavaObject("android.content.ContentValues"))
+            using (var mediaClass = new AndroidJavaClass("android.provider.MediaStore$Video$Media"))
+            using (var externalUri = mediaClass.GetStatic<AndroidJavaObject>("EXTERNAL_CONTENT_URI"))
+            using (var intOne = new AndroidJavaObject("java.lang.Integer", 1))
+            using (var intZero = new AndroidJavaObject("java.lang.Integer", 0))
+            {
+                values.Call("put", "display_name", fileName);
+                values.Call("put", "mime_type", "video/mp4");
+                values.Call("put", "relative_path", "Movies/WayangAR");
+                values.Call("put", "is_pending", intOne);
+
+                AndroidJavaObject itemUri = contentResolver.Call<AndroidJavaObject>("insert", externalUri, values);
+                if (itemUri != null)
+                {
+                    byte[] bytes = File.ReadAllBytes(cachedPath);
+                    sbyte[] sbytes = new sbyte[bytes.Length];
+                    System.Buffer.BlockCopy(bytes, 0, sbytes, 0, bytes.Length);
+
+                    using (var outputStream = contentResolver.Call<AndroidJavaObject>("openOutputStream", itemUri))
+                    {
+                        outputStream.Call("write", sbytes);
+                        outputStream.Call("flush");
+                    }
+
+                    values.Call("clear");
+                    values.Call("put", "is_pending", intZero);
+                    contentResolver.Call<int>("update", itemUri, values, null, null);
+                }
+            }
+        }
+        catch (System.Exception ex)
+        {
+            Debug.LogError("[ARGuidanceHUD] Android video MediaStore error: " + ex.Message);
+        }
+        ShowVideoSavedToast();
+    }
+#endif
+
+    void OnDestroy()
+    {
+        if (isRecordingVideo) StopVideoRecording();
+        DiscardPendingScreenshot();
+        DiscardPendingVideo();
     }
 
 #if UNITY_ANDROID && !UNITY_EDITOR
@@ -1098,34 +2129,32 @@ public class ARGuidanceHUD : MonoBehaviour
                     using (var values = new AndroidJavaObject("android.content.ContentValues"))
                     using (var mediaClass = new AndroidJavaClass("android.provider.MediaStore$Images$Media"))
                     using (var externalUri = mediaClass.GetStatic<AndroidJavaObject>("EXTERNAL_CONTENT_URI"))
+                    using (var intOne = new AndroidJavaObject("java.lang.Integer", 1))
+                    using (var intZero = new AndroidJavaObject("java.lang.Integer", 0))
                     {
                         values.Call("put", "display_name", fileName);
                         values.Call("put", "mime_type", "image/png");
-                        values.Call("put", "relative_path", "DCIM/Camera");
-                        values.Call("put", "is_pending", 1);
+                        values.Call("put", "relative_path", "Pictures/WayangAR");
+                        values.Call("put", "is_pending", intOne);
 
                         AndroidJavaObject itemUri = contentResolver.Call<AndroidJavaObject>("insert", externalUri, values);
                         if (itemUri != null)
                         {
-                            string tempFile = Path.Combine(Application.temporaryCachePath, "temp_shot.png");
-                            File.WriteAllBytes(tempFile, imageBytes);
+                            sbyte[] sbytes = new sbyte[imageBytes.Length];
+                            System.Buffer.BlockCopy(imageBytes, 0, sbytes, 0, imageBytes.Length);
 
                             using (var outputStream = contentResolver.Call<AndroidJavaObject>("openOutputStream", itemUri))
-                            using (var fileInputStream = new AndroidJavaObject("java.io.FileInputStream", tempFile))
-                            using (var fileUtils = new AndroidJavaClass("android.os.FileUtils"))
                             {
-                                fileUtils.CallStatic<long>("copy", fileInputStream, outputStream);
+                                outputStream.Call("write", sbytes);
                                 outputStream.Call("flush");
                             }
 
-                            try { File.Delete(tempFile); } catch {}
-
                             values.Call("clear");
-                            values.Call("put", "is_pending", 0);
+                            values.Call("put", "is_pending", intZero);
                             contentResolver.Call<int>("update", itemUri, values, null, null);
 
                             resultPath = itemUri.Call<string>("toString");
-                            Debug.Log($"[ARGuidanceHUD] Saved screenshot to DCIM/Camera via MediaStore URI: {resultPath}");
+                            Debug.Log($"[ARGuidanceHUD] Saved screenshot to Pictures/WayangAR via MediaStore URI: {resultPath}");
                             return resultPath;
                         }
                     }
@@ -1262,6 +2291,30 @@ public class ARGuidanceHUD : MonoBehaviour
             downloadBadgeStyle.alignment = TextAnchor.MiddleCenter;
             downloadBadgeStyle.normal.background = downloadIconTex;
             downloadBadgeStyle.active.background = downloadIconPressedTex;
+
+            modeBtnActiveStyle = new GUIStyle(GUI.skin.button);
+            modeBtnActiveStyle.normal.background = modePillActiveTex;
+            modeBtnActiveStyle.hover.background = modePillActiveTex;
+            modeBtnActiveStyle.active.background = modePillActiveTex;
+            modeBtnActiveStyle.normal.textColor = Color.white;
+            modeBtnActiveStyle.hover.textColor = Color.white;
+            modeBtnActiveStyle.active.textColor = Color.white;
+            modeBtnActiveStyle.alignment = TextAnchor.MiddleCenter;
+            modeBtnActiveStyle.fontStyle = FontStyle.Bold;
+            modeBtnActiveStyle.border = new RectOffset(14, 14, 12, 12);
+
+            modeBtnInactiveStyle = new GUIStyle(GUI.skin.label);
+            modeBtnInactiveStyle.normal.textColor = new Color(0.88f, 0.84f, 0.78f, 0.85f);
+            modeBtnInactiveStyle.hover.textColor = Color.white;
+            modeBtnInactiveStyle.alignment = TextAnchor.MiddleCenter;
+            modeBtnInactiveStyle.fontStyle = FontStyle.Normal;
+
+            recBadgeStyle = new GUIStyle(GUI.skin.box);
+            recBadgeStyle.normal.background = toastBgTex;
+            recBadgeStyle.normal.textColor = new Color(1f, 0.35f, 0.35f, 1f);
+            recBadgeStyle.alignment = TextAnchor.MiddleCenter;
+            recBadgeStyle.fontStyle = FontStyle.Bold;
+            recBadgeStyle.border = new RectOffset(4, 4, 4, 4);
         }
 
         if (!created && Mathf.Approximately(scale, lastStyledScale))
@@ -1276,5 +2329,8 @@ public class ARGuidanceHUD : MonoBehaviour
         langPillLabelStyle.fontSize = pillFontSize;
         langBtnStyle.fontSize = pillFontSize;
         toastLabelStyle.fontSize = Mathf.RoundToInt(13f * scale);
+        modeBtnActiveStyle.fontSize = Mathf.RoundToInt(11.5f * scale);
+        modeBtnInactiveStyle.fontSize = Mathf.RoundToInt(11.5f * scale);
+        recBadgeStyle.fontSize = Mathf.RoundToInt(12.5f * scale);
     }
 }

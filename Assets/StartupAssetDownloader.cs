@@ -165,11 +165,15 @@ public class StartupAssetDownloader : MonoBehaviour
 
     void Start()
     {
+#if UNITY_WEBGL && !UNITY_EDITOR
+        return;
+#else
         int cachedCount = GetCachedModelCount();
         if (cachedCount < AllModels.Length && promptOnStartupIfMissing)
         {
             StartCoroutine(ShowPromptDelayed(0.5f));
         }
+#endif
     }
 
     private IEnumerator ShowPromptDelayed(float delay)
@@ -221,6 +225,12 @@ public class StartupAssetDownloader : MonoBehaviour
     /// </summary>
     public static void InvalidateCacheStatus()
     {
+#if UNITY_WEBGL && !UNITY_EDITOR
+        for (int i = 0; i < AllModels.Length; i++) s_EntryCached[i] = true;
+        s_CachedCount = AllModels.Length;
+        s_AllModelsCached = true;
+        s_CacheInitialized = true;
+#else
         int count = 0;
         for (int i = 0; i < AllModels.Length; i++)
         {
@@ -231,6 +241,7 @@ public class StartupAssetDownloader : MonoBehaviour
         s_CachedCount = count;
         s_AllModelsCached = count >= AllModels.Length;
         s_CacheInitialized = true;
+#endif
 
         if (_instance != null)
         {
@@ -719,10 +730,10 @@ public class StartupAssetDownloader : MonoBehaviour
         titleStyle.fontSize = Mathf.RoundToInt(15f * scale);
         bodyStyle.fontSize = Mathf.RoundToInt(11f * scale);
         statusStyle.fontSize = Mathf.RoundToInt(11f * scale);
-        btnPrimaryStyle.fontSize = Mathf.RoundToInt(12f * scale);
-        btnSecondaryStyle.fontSize = Mathf.RoundToInt(11f * scale);
-        itemLabelStyle.fontSize = Mathf.RoundToInt(11f * scale);
-        itemStatusStyle.fontSize = Mathf.RoundToInt(11f * scale);
+        btnPrimaryStyle.fontSize = Mathf.RoundToInt(14f * scale);
+        btnSecondaryStyle.fontSize = Mathf.RoundToInt(13f * scale);
+        itemLabelStyle.fontSize = Mathf.RoundToInt(13.5f * scale);
+        itemStatusStyle.fontSize = Mathf.RoundToInt(13.5f * scale);
     }
 
     /// <summary>
@@ -763,18 +774,18 @@ public class StartupAssetDownloader : MonoBehaviour
         GUI.DrawTexture(screenRect, backdropTex);
 
         // 2. Centered Modal Box (fits 6 Wayang characters neatly)
-        float modalWidth = Mathf.Min(Screen.width * 0.90f, 420f * scale);
+        float modalWidth = Mathf.Min(Screen.width * 0.92f, 440f * scale);
         float modalHeight;
         switch (currentState)
         {
             case DialogState.Prompt:
-                modalHeight = Mathf.Min(Screen.height * 0.90f, 440f * scale);
+                modalHeight = Mathf.Min(Screen.height * 0.94f, 565f * scale);
                 break;
             case DialogState.Downloading:
-                modalHeight = Mathf.Min(Screen.height * 0.90f, 410f * scale);
+                modalHeight = Mathf.Min(Screen.height * 0.94f, 505f * scale);
                 break;
             default:
-                modalHeight = Mathf.Min(Screen.height * 0.80f, 270f * scale);
+                modalHeight = Mathf.Min(Screen.height * 0.85f, 305f * scale);
                 break;
         }
 
@@ -832,7 +843,7 @@ public class StartupAssetDownloader : MonoBehaviour
         y += 8f * scale;
 
         // Quick selection action buttons: [ Select All ] and [ Clear Selection ]
-        float selectBtnHeight = 26f * scale;
+        float selectBtnHeight = 36f * scale;
         float gap = 8f * scale;
         float selectBtnWidth = (area.width - gap) * 0.5f;
 
@@ -850,7 +861,7 @@ public class StartupAssetDownloader : MonoBehaviour
         y += selectBtnHeight + (8f * scale);
 
         // Checklist of 6 Wayang Models (No Wawa)
-        float itemRowHeight = 25f * scale;
+        float itemRowHeight = 35f * scale;
         for (int i = 0; i < AllModels.Length; i++)
         {
             ModelEntry entry = AllModels[i];
@@ -895,7 +906,7 @@ public class StartupAssetDownloader : MonoBehaviour
             GUI.Label(new Rect(area.x + (area.width * 0.65f), y, (area.width * 0.35f) - (8f * scale), itemRowHeight), statusStr, itemStatusStyle);
             itemStatusStyle.normal.textColor = oldCol;
 
-            y += itemRowHeight + (3f * scale);
+            y += itemRowHeight + (4f * scale);
         }
 
         y += 6f * scale;
@@ -932,7 +943,7 @@ public class StartupAssetDownloader : MonoBehaviour
         }
 
         int missingCount = cachedMissingCount;
-        float btnHeight = 36f * scale;
+        float btnHeight = 46f * scale;
         string primaryText = cachedPrimaryBtnText;
 
         Rect primaryBtnRect = new Rect(area.x, y, area.width, btnHeight);
@@ -1002,7 +1013,7 @@ public class StartupAssetDownloader : MonoBehaviour
         y += barHeight + (10f * scale);
 
         // Items Checklist (6 Wayang Models)
-        float itemRowHeight = 23f * scale;
+        float itemRowHeight = 32f * scale;
         for (int i = 0; i < AllModels.Length; i++)
         {
             ModelEntry entry = AllModels[i];
@@ -1049,13 +1060,13 @@ public class StartupAssetDownloader : MonoBehaviour
             GUI.Label(new Rect(area.x + (area.width * 0.65f), y, (area.width * 0.35f) - (8f * scale), itemRowHeight), statusStr, itemStatusStyle);
             itemStatusStyle.normal.textColor = oldCol;
 
-            y += itemRowHeight + (3f * scale);
+            y += itemRowHeight + (4f * scale);
         }
 
         y += 8f * scale;
 
         // Cancel Button
-        float btnHeight = 34f * scale;
+        float btnHeight = 44f * scale;
         string cancelText = L(lang, "Batal / Lanjutkan Nanti", "Cancel / Continue Later", "Batal / Banjurake Mengko");
         Rect cancelBtnRect = new Rect(area.x, y, area.width, btnHeight);
         if (GUI.Button(cancelBtnRect, cancelText, btnSecondaryStyle))
@@ -1082,7 +1093,7 @@ public class StartupAssetDownloader : MonoBehaviour
         GUI.Label(new Rect(area.x, y, area.width, 60f * scale), body, bodyStyle);
         y += 66f * scale;
 
-        float btnHeight = 38f * scale;
+        float btnHeight = 48f * scale;
         string btnText = L(lang, "Mulai Jelajah AR", "Start AR Experience", "Miwiti Jelajah AR");
         Rect okBtnRect = new Rect(area.x, y, area.width, btnHeight);
         if (GUI.Button(okBtnRect, btnText, btnPrimaryStyle))
@@ -1107,7 +1118,7 @@ public class StartupAssetDownloader : MonoBehaviour
         GUI.Label(new Rect(area.x, y, area.width, 50f * scale), body, bodyStyle);
         y += 56f * scale;
 
-        float btnHeight = 36f * scale;
+        float btnHeight = 46f * scale;
         string retryText = L(lang, "Coba Lagi", "Retry Download", "Cobi Malih");
         Rect retryBtnRect = new Rect(area.x, y, area.width, btnHeight);
         if (GUI.Button(retryBtnRect, retryText, btnPrimaryStyle))

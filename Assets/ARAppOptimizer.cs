@@ -1,5 +1,7 @@
 using UnityEngine;
+#if !UNITY_WEBGL
 using Vuforia;
+#endif
 
 /// <summary>
 /// Sets up optimal mobile AR performance parameters on application launch:
@@ -53,6 +55,7 @@ public class ARAppOptimizer : MonoBehaviour
         GLTFast.GltfImport.SetDefaultDeferAgent(deferAgent);
     }
 
+#if !UNITY_WEBGL
     void OnEnable()
     {
         VuforiaApplication.Instance.OnVuforiaStarted += OnVuforiaStarted;
@@ -74,6 +77,7 @@ public class ARAppOptimizer : MonoBehaviour
             catch {}
         }
     }
+#endif
 
     public void ApplySettings()
     {
@@ -85,6 +89,7 @@ public class ARAppOptimizer : MonoBehaviour
             Screen.sleepTimeout = SleepTimeout.NeverSleep;
         }
 
+#if !UNITY_WEBGL
         if (continuousAutofocus && VuforiaBehaviour.Instance != null && VuforiaBehaviour.Instance.CameraDevice != null)
         {
             try
@@ -96,5 +101,6 @@ public class ARAppOptimizer : MonoBehaviour
             }
             catch {}
         }
+#endif
     }
 }

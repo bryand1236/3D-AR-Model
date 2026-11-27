@@ -7,7 +7,7 @@ using UnityEngine.Networking;
 using UnityEngine.Rendering;
 using GLTFast;
 
-#if VUFORIA_ENABLED || true
+#if !UNITY_WEBGL
 using Vuforia;
 #endif
 using Zappar;
@@ -51,7 +51,9 @@ public class RemoteModelLoader : MonoBehaviour
     private bool isDownloading = false;
     private bool hasLoaded = false;
     private GameObject activeLoadingIndicator;
+#if !UNITY_WEBGL
     private ObserverBehaviour observerBehaviour;
+#endif
     private ZapparImageTrackingTarget zapparTarget;
 
     private static readonly ImportSettings s_ImportSettings = new ImportSettings
@@ -78,11 +80,13 @@ public class RemoteModelLoader : MonoBehaviour
             mountPoint = transform;
         }
 
+#if !UNITY_WEBGL
         observerBehaviour = GetComponent<ObserverBehaviour>();
         if (observerBehaviour != null)
         {
             observerBehaviour.OnTargetStatusChanged += OnTargetStatusChanged;
         }
+#endif
 
         zapparTarget = GetComponent<ZapparImageTrackingTarget>();
         if (zapparTarget != null)
@@ -93,10 +97,12 @@ public class RemoteModelLoader : MonoBehaviour
 
     void OnDestroy()
     {
+#if !UNITY_WEBGL
         if (observerBehaviour != null)
         {
             observerBehaviour.OnTargetStatusChanged -= OnTargetStatusChanged;
         }
+#endif
 
         if (zapparTarget != null)
         {
@@ -131,6 +137,7 @@ public class RemoteModelLoader : MonoBehaviour
         TriggerLoadIfNeeded();
     }
 
+#if !UNITY_WEBGL
     private void OnTargetStatusChanged(ObserverBehaviour behaviour, TargetStatus status)
     {
         // When card is detected in view
@@ -139,6 +146,7 @@ public class RemoteModelLoader : MonoBehaviour
             TriggerLoadIfNeeded();
         }
     }
+#endif
 
     /// <summary>
     /// Loads the model asynchronously from local cache, remote URL, or local fallback.
@@ -167,6 +175,10 @@ public class RemoteModelLoader : MonoBehaviour
             RemoteWayangConfig config = RemoteWayangConfig.Instance;
             bool useRemote = config != null ? config.useRemoteModels : true;
             bool useCache = config != null ? config.enableLocalDiskCache : true;
+#if UNITY_WEBGL && !UNITY_EDITOR
+            // WebGL cannot use DownloadHandlerFile / local filesystem paths; stream into memory & rely on browser HTTP cache.
+            useCache = false;
+#endif
 
             string cacheDirPath = Path.Combine(Application.persistentDataPath, "ModelCache");
             string safeFileName = $"{characterName}_{modelFileName}".Replace(" ", "_");
