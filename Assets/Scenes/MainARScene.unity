@@ -10017,7 +10017,7 @@ MonoBehaviour:
   characterName: Arjuna
   modelFileName: arjuna 3d.glb
   mountPoint: {fileID: 842653769}
-  localPositionOffset: {x: 0, y: 0.18, z: 0}
+  localPositionOffset: {x: 0, y: 0.07, z: 0}
   localScale: {x: 0.1, y: 0.1, z: 0.1}
   localRotation: {x: 0, y: 0, z: 0}
   preloadOnStart: 0

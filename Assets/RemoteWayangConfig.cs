@@ -46,6 +46,13 @@ public class RemoteWayangConfig : MonoBehaviour
         }
     }
 
+    public static string CacheBustToken { get; private set; } = "";
+
+    public static void RefreshCacheBustToken()
+    {
+        CacheBustToken = DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString();
+    }
+
     /// <summary>
     /// Constructs the full URL for a given character and model filename.
     /// Handles directory structure and space encoding.
@@ -64,6 +71,11 @@ public class RemoteWayangConfig : MonoBehaviour
             ? fileName 
             : $"{characterName}/{fileName}";
 
-        return cleanBase + relativePath.Replace(" ", "%20");
+        string url = cleanBase + relativePath.Replace(" ", "%20");
+        if (!string.IsNullOrEmpty(CacheBustToken))
+        {
+            url += $"?v={CacheBustToken}";
+        }
+        return url;
     }
 }

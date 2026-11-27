@@ -105,7 +105,6 @@ public class ARGuidanceHUD : MonoBehaviour
     private GUIStyle modePillBgStyle;
     private GUIStyle modeBtnActiveStyle;
     private GUIStyle modeBtnInactiveStyle;
-    private GUIStyle recBadgeStyle;
 
 #if !UNITY_WEBGL
     private ImageTargetBehaviour[] imageTargets;
@@ -878,7 +877,7 @@ public class ARGuidanceHUD : MonoBehaviour
             GUI.Label(labelRect, curCode, langPillLabelStyle);
         }
 
-        // 2. Top-Right: Front/Back Camera Switch Button (hidden on WebGL website version)
+        // 2. Top-Right: Front/Back Camera Switch Button (hidden on WebGL), or Clear Cache Button when hidden
 #if !UNITY_WEBGL
         float camBtnSize = topBarHeight;
         if (showCameraSwitchButton)
@@ -890,6 +889,12 @@ public class ARGuidanceHUD : MonoBehaviour
                 SwitchCameraFacing();
             }
         }
+        else
+        {
+            DrawClearCacheButton(Screen.width - rightMargin, topBarY, topBarHeight, scale);
+        }
+#else
+        DrawClearCacheButton(Screen.width - rightMargin, topBarY, topBarHeight, scale);
 #endif
 
         // 3. Top-Middle: Download 3D Models Icon Button (Just a clean download icon)
@@ -1030,19 +1035,6 @@ public class ARGuidanceHUD : MonoBehaviour
             }
         }
 
-        // Live Recording Timer Pill at Top-Center
-        if (isRecordingVideo)
-        {
-            float elapsed = Time.realtimeSinceStartup - videoRecordStartTime;
-            int mins = Mathf.FloorToInt(elapsed / 60f);
-            int secs = Mathf.FloorToInt(elapsed % 60f);
-            string recText = $"● REC  {mins:00}:{secs:00}";
-            float recW = 120f * scale;
-            float recH = 30f * scale;
-            Rect recRect = new Rect((Screen.width - recW) * 0.5f, topBarY + topBarHeight + (8f * scale), recW, recH);
-            GUI.Box(recRect, recText, recBadgeStyle);
-        }
-
         // 6. Floating Name Plate & Guidance Pill (Rendered below the shutter button)
         if (showTrackingHint && hintAlpha > 0.01f)
         {
@@ -1130,6 +1122,70 @@ public class ARGuidanceHUD : MonoBehaviour
             case 2: return "Bahasa Indonesia";
             default: return "English";
         }
+    }
+
+    private void DrawClearCacheButton(float rightEdge, float topY, float height, float scale)
+    {
+        if (isRecordingVideo) return;
+
+        string label = "↻ Cache";
+        float width = 76f * scale;
+        Rect rect = new Rect(rightEdge - width, topY, width, height);
+        if (GUI.Button(rect, GUIContent.none, langPillBtnStyle))
+        {
+            ClearModelCacheAndReload();
+        }
+        if (Event.current.type == EventType.Repaint)
+        {
+            GUI.Label(rect, label, toastLabelStyle);
+        }
+    }
+
+    public void ClearModelCacheAndReload()
+    {
+        if (ARAudioManager.Instance != null)
+        {
+            ARAudioManager.Instance.PlayButtonClick();
+        }
+#if UNITY_ANDROID || UNITY_IOS
+        try { Handheld.Vibrate(); } catch {}
+#endif
+
+        RemoteWayangConfig.RefreshCacheBustToken();
+
+#if !UNITY_WEBGL || UNITY_EDITOR
+        try
+        {
+            string cacheDir = StartupAssetDownloader.GetCacheDirectory();
+            if (Directory.Exists(cacheDir))
+            {
+                Directory.Delete(cacheDir, true);
+            }
+            StartupAssetDownloader.InvalidateCacheStatus();
+        }
+        catch (System.Exception ex)
+        {
+            Debug.LogWarning("[ARGuidanceHUD] Clear cache warning: " + ex.Message);
+        }
+#endif
+
+        var loaders = Object.FindObjectsByType<RemoteModelLoader>(FindObjectsInactive.Include);
+        for (int i = 0; i < loaders.Length; i++)
+        {
+            if (loaders[i] != null)
+            {
+                loaders[i].ResetAndReloadIfNeeded();
+            }
+        }
+
+        string msg;
+        switch (LanguageSwitcher.GlobalLanguageIndex)
+        {
+            case 1: msg = "↻ Cache cleared! Models will reload"; break;
+            case 2: msg = "↻ Cache diresiki! Modhèl bakal dimuat manèh"; break;
+            default: msg = "↻ Cache dibersihkan! Model akan dimuat ulang"; break;
+        }
+        ShowToast(msg, 2.5f);
     }
 
     private void OnLanguageButtonClicked()
@@ -2315,13 +2371,6 @@ public class ARGuidanceHUD : MonoBehaviour
             modeBtnInactiveStyle.hover.textColor = Color.white;
             modeBtnInactiveStyle.alignment = TextAnchor.MiddleCenter;
             modeBtnInactiveStyle.fontStyle = FontStyle.Bold;
-
-            recBadgeStyle = new GUIStyle(GUI.skin.box);
-            recBadgeStyle.normal.background = toastBgTex;
-            recBadgeStyle.normal.textColor = new Color(1f, 0.35f, 0.35f, 1f);
-            recBadgeStyle.alignment = TextAnchor.MiddleCenter;
-            recBadgeStyle.fontStyle = FontStyle.Bold;
-            recBadgeStyle.border = new RectOffset(4, 4, 4, 4);
         }
 
         if (!created && Mathf.Approximately(scale, lastStyledScale))
@@ -2338,6 +2387,5 @@ public class ARGuidanceHUD : MonoBehaviour
         toastLabelStyle.fontSize = Mathf.RoundToInt(13f * scale);
         modeBtnActiveStyle.fontSize = Mathf.RoundToInt(11.5f * scale);
         modeBtnInactiveStyle.fontSize = Mathf.RoundToInt(11.5f * scale);
-        recBadgeStyle.fontSize = Mathf.RoundToInt(12.5f * scale);
     }
 }

@@ -131,6 +131,42 @@ public class RemoteModelLoader : MonoBehaviour
         }
     }
 
+    public void ResetAndReloadIfNeeded()
+    {
+        if (isDownloading) return;
+
+        if (instantiatedModel != null)
+        {
+            Destroy(instantiatedModel);
+            instantiatedModel = null;
+        }
+        if (activeGltfImport != null)
+        {
+            activeGltfImport.Dispose();
+            activeGltfImport = null;
+        }
+        hasLoaded = false;
+
+        bool isVisibleNow = false;
+#if !UNITY_WEBGL
+        if (observerBehaviour != null)
+        {
+            var st = observerBehaviour.TargetStatus.Status;
+            isVisibleNow = st == Status.TRACKED || st == Status.EXTENDED_TRACKED;
+        }
+#endif
+        var zVis = GetComponent<ZapparTargetVisibilityHandler>();
+        if (zVis != null && zVis.IsVisible)
+        {
+            isVisibleNow = true;
+        }
+
+        if (preloadOnStart || isVisibleNow)
+        {
+            _ = EnsureModelLoadedAsync();
+        }
+    }
+
     private void TriggerLoadIfNeeded()
     {
         if (!hasLoaded && !isDownloading)
@@ -401,6 +437,14 @@ public class RemoteModelLoader : MonoBehaviour
         {
             scr = instantiatedModel.AddComponent<SmoothCardReveal>();
         }
+
+        // Auto-add WayangPuppetAnimator for rigged Wayang arm gestures
+        WayangPuppetAnimator puppetAnim = instantiatedModel.GetComponent<WayangPuppetAnimator>();
+        if (puppetAnim == null)
+        {
+            puppetAnim = instantiatedModel.AddComponent<WayangPuppetAnimator>();
+        }
+        puppetAnim.Initialize(characterName);
 
         Renderer[] renderers = instantiatedModel.GetComponentsInChildren<Renderer>(true);
 
