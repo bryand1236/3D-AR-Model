@@ -250,9 +250,9 @@ public class ARGuidanceHUD : MonoBehaviour
             flagJawaTex.Apply();
         }
 
-        // Load Camera Shutter Icon (non-transparent minimalist B&W)
-        cameraIconTex = LoadTexture("CameraIcon", "Assets/Resources/CameraIcon.png");
-        cameraIconPressedTex = LoadTexture("CameraIcon_Pressed", "Assets/Resources/CameraIcon_Pressed.png");
+        // Double-ring gold & ivory camera shutter (matches Figma design)
+        cameraIconTex = MakeDoubleRingShutterTex(96, pressed: false);
+        cameraIconPressedTex = MakeDoubleRingShutterTex(96, pressed: true);
 
         // Load Front/Back Camera Switch Icon only if button is shown
         if (showCameraSwitchButton)
@@ -275,6 +275,68 @@ public class ARGuidanceHUD : MonoBehaviour
         videoStopIconTex = MakeVideoShutterTex(96, isRecordingIcon: true);
         modePillBgTex = MakePillTex(96, 36, 17, new Color(0.10f, 0.06f, 0.04f, 0.90f), new Color(0.85f, 0.68f, 0.35f, 0.55f), 1);
         modePillActiveTex = MakePillTex(96, 28, 13, new Color(0.82f, 0.38f, 0.14f, 0.98f), new Color(0.95f, 0.62f, 0.28f, 0.85f), 1);
+        refreshIconTex = MakeRefreshIconTex(24);
+    }
+
+    private Texture2D refreshIconTex;
+
+    private Texture2D MakeDoubleRingShutterTex(int size, bool pressed)
+    {
+        var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+        tex.filterMode = FilterMode.Bilinear;
+        var pix = new Color[size * size];
+        float c = (size - 1) * 0.5f;
+        float outerR = size * 0.48f;
+        float ringInnerR = size * 0.41f;
+        float innerCircleR = size * 0.36f;
+
+        Color gold = new Color(0.95f, 0.78f, 0.32f, 1f);
+        Color ivory = pressed
+            ? new Color(0.82f, 0.80f, 0.76f, 1f)
+            : new Color(0.98f, 0.97f, 0.95f, 1f);
+
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                float dx = x - c;
+                float dy = y - c;
+                float dist = Mathf.Sqrt(dx * dx + dy * dy);
+                if (dist > outerR) pix[y * size + x] = Color.clear;
+                else if (dist >= ringInnerR) pix[y * size + x] = gold;
+                else if (dist <= innerCircleR) pix[y * size + x] = ivory;
+                else pix[y * size + x] = Color.clear;
+            }
+        }
+        tex.SetPixels(pix);
+        tex.Apply();
+        return tex;
+    }
+
+    private Texture2D MakeRefreshIconTex(int size)
+    {
+        var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+        tex.filterMode = FilterMode.Bilinear;
+        var pix = new Color[size * size];
+        Color gold = new Color(0.95f, 0.78f, 0.32f, 1f);
+        float c = (size - 1) * 0.5f;
+        float r = size * 0.34f;
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                float dx = x - c;
+                float dy = y - c;
+                float dist = Mathf.Sqrt(dx * dx + dy * dy);
+                float ang = Mathf.Atan2(dy, dx);
+                bool onArc = Mathf.Abs(dist - r) < 1.2f && !(ang > 0.25f && ang < 1.05f);
+                bool onArrow = (x >= c + r - 3f && x <= c + r + 2.5f && y >= c + 0.5f && y <= c + 5.5f && (x - (c + r)) <= (y - c));
+                pix[y * size + x] = (onArc || onArrow) ? gold : Color.clear;
+            }
+        }
+        tex.SetPixels(pix);
+        tex.Apply();
+        return tex;
     }
 
     private Texture2D MakeVideoShutterTex(int size, bool isRecordingIcon)
@@ -1008,6 +1070,22 @@ public class ARGuidanceHUD : MonoBehaviour
                 if (vidTex != null && Event.current.type == EventType.Repaint)
                 {
                     GUI.DrawTexture(shutterRect, vidTex, ScaleMode.ScaleToFit);
+                    if (isRecordingVideo)
+                    {
+                        float elapsed = Mathf.Max(0f, Time.realtimeSinceStartup - videoRecordStartTime);
+                        int mins = Mathf.FloorToInt(elapsed / 60f);
+                        int secs = Mathf.FloorToInt(elapsed % 60f);
+                        string durText = $"{mins:00}:{secs:00}";
+                        float pillW = 64f * scale;
+                        float pillH = 26f * scale;
+                        Rect durRect = new Rect(
+                            shutterRect.x + (shutterRect.width - pillW) * 0.5f,
+                            shutterRect.y - pillH - 8f * scale,
+                            pillW,
+                            pillH);
+                        GUI.Box(durRect, GUIContent.none, langPillBtnStyle);
+                        GUI.Label(durRect, durText, toastLabelStyle);
+                    }
                 }
             }
 
@@ -1131,7 +1209,6 @@ public class ARGuidanceHUD : MonoBehaviour
     {
         if (isRecordingVideo) return;
 
-        string label = "↻ Cache";
         float width = 76f * scale;
         Rect rect = new Rect(rightEdge - width, topY, width, height);
         if (GUI.Button(rect, GUIContent.none, langPillBtnStyle))
@@ -1140,7 +1217,14 @@ public class ARGuidanceHUD : MonoBehaviour
         }
         if (Event.current.type == EventType.Repaint)
         {
-            GUI.Label(rect, label, toastLabelStyle);
+            float iconSize = 14f * scale;
+            if (refreshIconTex != null)
+            {
+                Rect iconRect = new Rect(rect.x + 10f * scale, rect.y + (height - iconSize) * 0.5f, iconSize, iconSize);
+                GUI.DrawTexture(iconRect, refreshIconTex);
+            }
+            Rect textRect = new Rect(rect.x + 22f * scale, rect.y, rect.width - 24f * scale, height);
+            GUI.Label(textRect, "Cache", toastLabelStyle);
         }
     }
 
