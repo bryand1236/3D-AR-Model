@@ -75,9 +75,9 @@ public class SmoothCardReveal : MonoBehaviour
         transform.localScale = Vector3.zero;
         wasVisible = true;
 
-        if (playChimeOnReveal && ARAudioManager.Instance != null)
+        if (ARAudioManager.Instance != null)
         {
-            ARAudioManager.Instance.PlayCardDiscoveryChime();
+            ARAudioManager.Instance.PlayCharacterLoadSound(gameObject.name);
         }
     }
 

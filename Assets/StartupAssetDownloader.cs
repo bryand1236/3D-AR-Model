@@ -82,8 +82,6 @@ public class StartupAssetDownloader : MonoBehaviour
     }
 
     [Header("Settings")]
-    public bool UseUGUI = true;
-    public float OverallProgress => overallProgress;
     public bool promptOnStartupIfMissing = true;
     public string overrideBaseUrl = "https://bryand1236.github.io/Wayang-Models/models/";
 
@@ -342,12 +340,6 @@ public class StartupAssetDownloader : MonoBehaviour
     public void OpenPrompt()
     {
         InvalidateCacheStatus();
-        if (AreAllModelsCached())
-        {
-            currentState = DialogState.Closed;
-            return;
-        }
-
         currentState = DialogState.Prompt;
     }
 
@@ -620,25 +612,25 @@ public class StartupAssetDownloader : MonoBehaviour
             1.2f
         );
 
-        // 3. Primary Button
+        // 3. Primary Button (full pill)
         Color primarySolid = new Color(0.72f, 0.34f, 0.12f, 1.0f);
         Color primaryHover = new Color(0.80f, 0.40f, 0.16f, 1.0f);
-        btnPrimaryTex = CreateRoundedGradientTexture(48, 36, 12, primarySolid, primarySolid, primarySolid, 0f);
-        btnPrimaryHoverTex = CreateRoundedGradientTexture(48, 36, 12, primaryHover, primaryHover, primaryHover, 0f);
+        btnPrimaryTex = CreateRoundedGradientTexture(96, 44, 21, primarySolid, primarySolid, primarySolid, 0f);
+        btnPrimaryHoverTex = CreateRoundedGradientTexture(96, 44, 21, primaryHover, primaryHover, primaryHover, 0f);
 
-        // 4. Secondary Button
+        // 4. Secondary Button (full pill)
         Color secSolid = new Color(0.14f, 0.08f, 0.05f, 0.95f);
         Color secHover = new Color(0.22f, 0.12f, 0.07f, 1.0f);
-        btnSecondaryTex = CreateRoundedGradientTexture(48, 36, 12, secSolid, secSolid, new Color(0.30f, 0.16f, 0.10f, 0.85f), 1.0f);
-        btnSecondaryHoverTex = CreateRoundedGradientTexture(48, 36, 12, secHover, secHover, new Color(0.40f, 0.22f, 0.14f, 0.90f), 1.0f);
+        btnSecondaryTex = CreateRoundedGradientTexture(96, 44, 21, secSolid, secSolid, new Color(0.30f, 0.16f, 0.10f, 0.85f), 1.0f);
+        btnSecondaryHoverTex = CreateRoundedGradientTexture(96, 44, 21, secHover, secHover, new Color(0.40f, 0.22f, 0.14f, 0.90f), 1.0f);
 
-        // 5. Progress Bar Trough
+        // 5. Progress Bar Trough (full pill)
         Color barBg = new Color(0.10f, 0.05f, 0.03f, 0.98f);
-        barBgTex = CreateRoundedGradientTexture(32, 20, 8, barBg, barBg, barBg, 0f);
+        barBgTex = CreateRoundedGradientTexture(96, 24, 11, barBg, barBg, barBg, 0f);
 
-        // 6. Progress Bar Fill
+        // 6. Progress Bar Fill (full pill)
         Color barFill = new Color(0.78f, 0.38f, 0.12f, 1.0f);
-        barFillTex = CreateRoundedGradientTexture(32, 20, 8, barFill, barFill, barFill, 0f);
+        barFillTex = CreateRoundedGradientTexture(96, 24, 11, barFill, barFill, barFill, 0f);
 
         // 7. Checklist Item Rows
         Color rowBg = new Color(0.14f, 0.08f, 0.05f, 0.80f);
@@ -662,7 +654,7 @@ public class StartupAssetDownloader : MonoBehaviour
     private void InitStyles(float scale)
     {
         bool created = false;
-        if (panelStyle == null)
+        if (panelStyle == null || panelStyle.normal.background == null)
         {
             created = true;
             panelStyle = new GUIStyle();
@@ -698,7 +690,7 @@ public class StartupAssetDownloader : MonoBehaviour
             btnPrimaryStyle.normal.background = btnPrimaryTex;
             btnPrimaryStyle.hover.background = btnPrimaryHoverTex;
             btnPrimaryStyle.active.background = btnPrimaryHoverTex;
-            btnPrimaryStyle.border = new RectOffset(12, 12, 12, 12);
+            btnPrimaryStyle.border = new RectOffset(21, 21, 21, 21);
 
             btnSecondaryStyle.fontStyle = FontStyle.Normal;
             btnSecondaryStyle.alignment = TextAnchor.MiddleCenter;
@@ -707,7 +699,7 @@ public class StartupAssetDownloader : MonoBehaviour
             btnSecondaryStyle.normal.background = btnSecondaryTex;
             btnSecondaryStyle.hover.background = btnSecondaryHoverTex;
             btnSecondaryStyle.active.background = btnSecondaryHoverTex;
-            btnSecondaryStyle.border = new RectOffset(12, 12, 12, 12);
+            btnSecondaryStyle.border = new RectOffset(21, 21, 21, 21);
 
             itemRowStyle.normal.background = itemRowBgTex;
             itemRowStyle.border = new RectOffset(8, 8, 8, 8);
@@ -753,15 +745,6 @@ public class StartupAssetDownloader : MonoBehaviour
 
     void OnGUI()
     {
-        if (UseUGUI)
-        {
-            if (GetComponent<StartupAssetDownloader_UGUI>() == null)
-            {
-                gameObject.AddComponent<StartupAssetDownloader_UGUI>();
-            }
-            return;
-        }
-
         if (currentState == DialogState.Closed)
         {
             return;
@@ -790,7 +773,7 @@ public class StartupAssetDownloader : MonoBehaviour
         switch (currentState)
         {
             case DialogState.Prompt:
-                modalHeight = Mathf.Min(Screen.height * 0.94f, 565f * scale);
+                modalHeight = Mathf.Min(Screen.height * 0.94f, 615f * scale);
                 break;
             case DialogState.Downloading:
                 modalHeight = Mathf.Min(Screen.height * 0.94f, 505f * scale);
@@ -858,7 +841,7 @@ public class StartupAssetDownloader : MonoBehaviour
         float gap = 8f * scale;
         float selectBtnWidth = (area.width - gap) * 0.5f;
 
-        string selectAllText = L(lang, "✓ Pilih Semua", "✓ Select All", "✓ Pilih Kabeh");
+        string selectAllText = L(lang, "Pilih Semua", "Select All", "Pilih Kabeh");
         if (GUI.Button(new Rect(area.x, y, selectBtnWidth, selectBtnHeight), selectAllText, btnSecondaryStyle))
         {
             SelectAll();
@@ -981,6 +964,18 @@ public class StartupAssetDownloader : MonoBehaviour
         if (GUI.Button(secondaryBtnRect, btnLaterText, btnSecondaryStyle))
         {
             CloseDialog();
+        }
+
+        y += btnHeight + (8f * scale);
+        string clearCacheText = L(lang, "Hapus Cache", "Clear Cache", "Busak Cache");
+        Rect clearCacheRect = new Rect(area.x, y, area.width, 38f * scale);
+        if (GUI.Button(clearCacheRect, clearCacheText, btnSecondaryStyle))
+        {
+            CloseDialog();
+            if (ARGuidanceHUD.Instance != null)
+            {
+                ARGuidanceHUD.Instance.OpenCacheConfirm();
+            }
         }
     }
 

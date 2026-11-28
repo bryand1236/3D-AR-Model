@@ -21,30 +21,6 @@ using Vuforia;
 [DisallowMultipleComponent]
 public class ARGuidanceHUD : MonoBehaviour
 {
-    [Header("UGUI Migration")]
-    [Tooltip("Render the live camera HUD using UGUI Canvas instead of OnGUI.")]
-    public bool UseUGUI = true;
-
-    public bool IsRecordingVideo => isRecordingVideo;
-    public CaptureMode CurrentCaptureMode => currentCaptureMode;
-    public float VideoRecordStartTime => videoRecordStartTime;
-    public float HintAlpha => hintAlpha;
-    public Texture2D RefreshIconTex => refreshIconTex;
-    public Texture2D CameraIconTex => cameraIconTex;
-    public Texture2D VideoRecIconTex => videoRecIconTex;
-    public Texture2D VideoStopIconTex => videoStopIconTex;
-    public Texture2D PendingScreenshotTex => pendingScreenshotTex;
-    public bool IsVideoPreviewActive => isVideoPreviewActive;
-    public Texture2D PillBgTex => pillBgTex;
-    public Texture2D ModePillBgTex => modePillBgTex;
-    public Texture2D ModePillActiveTex => modePillActiveTex;
-    public Texture2D ReticleTex => reticleTex;
-    public float ReticleAlpha => reticleAlpha;
-    public bool IsCardTracked => (hasTrackedCard || lostGraceTimer < 0.6f) && !string.IsNullOrEmpty(currentTrackedName);
-    public string CurrentTrackedName => currentTrackedName;
-    public void GetLanguagePillInfo(out Texture2D flag, out string code) => GetLanguagePillData(out flag, out code);
-    public void TriggerLanguageButton() => OnLanguageButtonClicked();
-
     private static ARGuidanceHUD instance;
     public static ARGuidanceHUD Instance => instance;
 
@@ -116,6 +92,7 @@ public class ARGuidanceHUD : MonoBehaviour
 
     // Video Recording state
     private bool isRecordingVideo = false;
+    private bool isCacheConfirmOpen = false;
     private float videoRecordStartTime = 0f;
     private float videoRecordedDuration = 0f;
     private bool isVideoPreviewActive = false;
@@ -218,8 +195,8 @@ public class ARGuidanceHUD : MonoBehaviour
         Color dlBorder = new Color(0.88f, 0.70f, 0.35f, 0.75f);
         Color dlBorderPressed = new Color(1.0f, 0.85f, 0.45f, 0.95f);
 
-        downloadPillTex = MakePillTex(64, 40, 20, dlFill, dlBorder, 1);
-        downloadPillPressedTex = MakePillTex(64, 40, 20, dlFillPressed, dlBorderPressed, 1);
+        downloadPillTex = MakePillTex(96, 96, 46, dlFill, dlBorder, 2);
+        downloadPillPressedTex = MakePillTex(96, 96, 46, dlFillPressed, dlBorderPressed, 2);
 
         // Load Download Icon textures
         downloadIconTex = LoadTexture("DownloadIcon", "Assets/Resources/DownloadIcon.png");
@@ -299,6 +276,41 @@ public class ARGuidanceHUD : MonoBehaviour
         videoStopIconTex = MakeVideoShutterTex(96, isRecordingIcon: true);
         modePillBgTex = MakePillTex(96, 36, 17, new Color(0.10f, 0.06f, 0.04f, 0.90f), new Color(0.85f, 0.68f, 0.35f, 0.55f), 1);
         modePillActiveTex = MakePillTex(96, 28, 13, new Color(0.82f, 0.38f, 0.14f, 0.98f), new Color(0.95f, 0.62f, 0.28f, 0.85f), 1);
+        cacheCancelPillTex = MakePillTex(96, 40, 20, new Color(0.76f, 0.16f, 0.16f, 0.96f), new Color(0.95f, 0.35f, 0.35f, 0.9f), 1);
+        cacheConfirmPillTex = MakePillTex(96, 40, 20, new Color(0.16f, 0.60f, 0.28f, 0.96f), new Color(0.35f, 0.88f, 0.45f, 0.9f), 1);
+        trashIconTex = MakeTrashIconTex(24);
+    }
+
+    private Texture2D trashIconTex;
+    private Texture2D cacheCancelPillTex;
+    private Texture2D cacheConfirmPillTex;
+    private GUIStyle cacheCancelBtnStyle;
+    private GUIStyle cacheConfirmBtnStyle;
+
+    private Texture2D MakeTrashIconTex(int size)
+    {
+        var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+        tex.filterMode = FilterMode.Bilinear;
+        var pix = new Color[size * size];
+        Color coral = new Color(0.96f, 0.45f, 0.38f, 1f);
+        float c = (size - 1) * 0.5f;
+
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                bool handle = (x >= c - 2.5f && x <= c + 2.5f && y >= size * 0.78f && y <= size * 0.88f);
+                bool lid = (x >= size * 0.20f && x <= size * 0.80f && y >= size * 0.68f && y <= size * 0.77f);
+                bool body = (x >= size * 0.27f && x <= size * 0.73f && y >= size * 0.16f && y <= size * 0.64f);
+                bool slit1 = Mathf.Abs(x - (c - 2.5f)) < 0.8f && y >= size * 0.25f && y <= size * 0.56f;
+                bool slit2 = Mathf.Abs(x - (c + 2.5f)) < 0.8f && y >= size * 0.25f && y <= size * 0.56f;
+                bool draw = handle || lid || (body && !slit1 && !slit2);
+                pix[y * size + x] = draw ? coral : Color.clear;
+            }
+        }
+        tex.SetPixels(pix);
+        tex.Apply();
+        return tex;
     }
 
     private Texture2D MakeVideoShutterTex(int size, bool isRecordingIcon)
@@ -415,27 +427,30 @@ public class ARGuidanceHUD : MonoBehaviour
     private Texture2D MakePillTex(int width, int height, int radius, Color fill, Color border, int borderWidth)
     {
         var tex = new Texture2D(width, height, TextureFormat.RGBA32, false);
+        tex.filterMode = FilterMode.Bilinear;
+        tex.wrapMode = TextureWrapMode.Clamp;
         var pix = new Color[width * height];
         for (int y = 0; y < height; y++)
         {
             for (int x = 0; x < width; x++)
             {
-                int cx = x < radius ? radius : (x >= width - radius ? width - radius - 1 : x);
-                int cy = y < radius ? radius : (y >= height - radius ? height - radius - 1 : y);
+                float cx = Mathf.Clamp(x, radius - 0.5f, width - radius - 0.5f);
+                float cy = Mathf.Clamp(y, radius - 0.5f, height - radius - 0.5f);
                 float dist = Mathf.Sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy));
 
-                if (dist > radius)
+                float outerAlpha = Mathf.Clamp01(radius - dist + 0.65f);
+                if (outerAlpha <= 0f)
                 {
                     pix[y * width + x] = Color.clear;
+                    continue;
                 }
-                else if (dist > radius - borderWidth)
-                {
-                    pix[y * width + x] = border;
-                }
-                else
-                {
-                    pix[y * width + x] = fill;
-                }
+
+                float borderBlend = borderWidth > 0
+                    ? Mathf.Clamp01(dist - (radius - borderWidth) + 0.5f)
+                    : 0f;
+                Color col = Color.Lerp(fill, border, borderBlend);
+                col.a *= outerAlpha;
+                pix[y * width + x] = col;
             }
         }
         tex.SetPixels(pix);
@@ -814,15 +829,6 @@ public class ARGuidanceHUD : MonoBehaviour
 
         if (reticleTex == null || pillBgTex == null) CreateTextures();
 
-        if (UseUGUI)
-        {
-            if (GetComponent<ARGuidanceHUD_UGUI>() == null)
-            {
-                gameObject.AddComponent<ARGuidanceHUD_UGUI>();
-            }
-            return;
-        }
-
         // Responsive scaling: combine DPI scale with resolution scale so UI is never microscopic on high-res displays/PC Game View
         float dpiScale = Screen.dpi > 0 ? (Screen.dpi / 160f) : 1f;
         float resScale = Mathf.Min(Screen.width, Screen.height) / 540f; // 540p baseline
@@ -848,6 +854,12 @@ public class ARGuidanceHUD : MonoBehaviour
         if (isVideoPreviewActive && !string.IsNullOrEmpty(pendingVideoPath))
         {
             DrawVideoPreviewOverlay(scale);
+            return;
+        }
+
+        if (isCacheConfirmOpen)
+        {
+            DrawCacheConfirmOverlay(scale);
             return;
         }
 
@@ -931,10 +943,10 @@ public class ARGuidanceHUD : MonoBehaviour
 #endif
 
         // 3. Top-Middle: Download 3D Models Icon Button (Just a clean download icon)
-        if (!StartupAssetDownloader.AreAllModelsCached())
+        if (!isRecordingVideo && downloadBadgeStyle != null)
         {
             float dlBtnSize = topBarHeight;
-            float dlBtnX = (Screen.width - dlBtnSize) * 0.5f;
+            float dlBtnX = Screen.width - rightMargin - dlBtnSize;
             float dlBtnY = topBarY;
             Rect dlRect = new Rect(dlBtnX, dlBtnY, dlBtnSize, dlBtnSize);
 
@@ -1162,19 +1174,109 @@ public class ARGuidanceHUD : MonoBehaviour
 
     private void DrawClearCacheButton(float rightEdge, float topY, float height, float scale)
     {
-        if (isRecordingVideo) return;
+        // Moved into StartupAssetDownloader dialog
+        return;
 
-        string label = "↻ Cache";
-        float width = 76f * scale;
+        int lang = LanguageSwitcher.GlobalLanguageIndex;
+        string label = lang == 1 ? "Clear Cache" : (lang == 2 ? "Busak Cache" : "Hapus Cache");
+        float width = 114f * scale;
         Rect rect = new Rect(rightEdge - width, topY, width, height);
         if (GUI.Button(rect, GUIContent.none, langPillBtnStyle))
         {
-            ClearModelCacheAndReload();
+            if (ARAudioManager.Instance != null) ARAudioManager.Instance.PlayButtonClick();
+            isCacheConfirmOpen = true;
         }
         if (Event.current.type == EventType.Repaint)
         {
-            GUI.Label(rect, label, toastLabelStyle);
+            float iconSize = 14f * scale;
+            if (trashIconTex != null)
+            {
+                Rect iconRect = new Rect(rect.x + 10f * scale, rect.y + (height - iconSize) * 0.5f, iconSize, iconSize);
+                GUI.DrawTexture(iconRect, trashIconTex);
+            }
+            Rect textRect = new Rect(rect.x + 24f * scale, rect.y, rect.width - 26f * scale, height);
+            GUI.Label(textRect, label, toastLabelStyle);
         }
+    }
+
+    private void DrawCacheConfirmOverlay(float scale)
+    {
+        if (flashWhiteTex != null)
+        {
+            Color oldC = GUI.color;
+            GUI.color = new Color(0.03f, 0.02f, 0.02f, 0.72f);
+            GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), flashWhiteTex);
+            GUI.color = oldC;
+        }
+
+        float cardW = Mathf.Min(Screen.width - 32f * scale, 310f * scale);
+        float cardH = 156f * scale;
+        float cardX = (Screen.width - cardW) * 0.5f;
+        float cardY = (Screen.height - cardH) * 0.5f;
+        GUI.Box(new Rect(cardX, cardY, cardW, cardH), GUIContent.none, pillBgTex != null ? hintBoxStyle : GUI.skin.box);
+
+        int lang = LanguageSwitcher.GlobalLanguageIndex;
+        string title = lang == 1 ? "Clear Model Cache?" : (lang == 2 ? "Busak Cache Model?" : "Hapus Cache Model?");
+        string body = lang == 1
+            ? "3D models will be re-downloaded."
+            : (lang == 2 ? "Model 3D bakal diundhuh maneh." : "Model 3D akan diunduh ulang.");
+        string cancelLbl = lang == 1 ? "Cancel" : "Batal";
+        string confirmLbl = lang == 1 ? "Clear" : (lang == 2 ? "Busak" : "Hapus");
+
+        float pad = 16f * scale;
+        GUI.Label(new Rect(cardX + pad, cardY + pad, cardW - pad * 2f, 28f * scale), title, wayangNameStyle);
+        GUI.Label(new Rect(cardX + pad, cardY + pad + 32f * scale, cardW - pad * 2f, 32f * scale), body, toastLabelStyle);
+
+        float gap = 10f * scale;
+        float btnW = (cardW - pad * 2f - gap) * 0.5f;
+        float btnH = 38f * scale;
+        float btnY = cardY + cardH - pad - btnH;
+
+        if (cacheCancelBtnStyle == null || cacheCancelBtnStyle.normal.background == null)
+        {
+            cacheCancelBtnStyle = new GUIStyle(GUI.skin.button);
+            cacheCancelBtnStyle.normal.background = cacheCancelPillTex;
+            cacheCancelBtnStyle.hover.background = cacheCancelPillTex;
+            cacheCancelBtnStyle.active.background = cacheCancelPillTex;
+            cacheCancelBtnStyle.normal.textColor = Color.white;
+            cacheCancelBtnStyle.hover.textColor = Color.white;
+            cacheCancelBtnStyle.active.textColor = Color.white;
+            cacheCancelBtnStyle.alignment = TextAnchor.MiddleCenter;
+            cacheCancelBtnStyle.fontStyle = FontStyle.Bold;
+            cacheCancelBtnStyle.border = new RectOffset(20, 20, 20, 20);
+        }
+        cacheCancelBtnStyle.fontSize = Mathf.RoundToInt(14f * scale);
+
+        if (cacheConfirmBtnStyle == null || cacheConfirmBtnStyle.normal.background == null)
+        {
+            cacheConfirmBtnStyle = new GUIStyle(GUI.skin.button);
+            cacheConfirmBtnStyle.normal.background = cacheConfirmPillTex;
+            cacheConfirmBtnStyle.hover.background = cacheConfirmPillTex;
+            cacheConfirmBtnStyle.active.background = cacheConfirmPillTex;
+            cacheConfirmBtnStyle.normal.textColor = Color.white;
+            cacheConfirmBtnStyle.hover.textColor = Color.white;
+            cacheConfirmBtnStyle.active.textColor = Color.white;
+            cacheConfirmBtnStyle.alignment = TextAnchor.MiddleCenter;
+            cacheConfirmBtnStyle.fontStyle = FontStyle.Bold;
+            cacheConfirmBtnStyle.border = new RectOffset(20, 20, 20, 20);
+        }
+        cacheConfirmBtnStyle.fontSize = Mathf.RoundToInt(14f * scale);
+
+        if (GUI.Button(new Rect(cardX + pad, btnY, btnW, btnH), cancelLbl, cacheCancelBtnStyle))
+        {
+            if (ARAudioManager.Instance != null) ARAudioManager.Instance.PlayButtonClick();
+            isCacheConfirmOpen = false;
+        }
+        if (GUI.Button(new Rect(cardX + pad + btnW + gap, btnY, btnW, btnH), confirmLbl, cacheConfirmBtnStyle))
+        {
+            isCacheConfirmOpen = false;
+            ClearModelCacheAndReload();
+        }
+    }
+
+    public void OpenCacheConfirm()
+    {
+        isCacheConfirmOpen = true;
     }
 
     public void ClearModelCacheAndReload()
