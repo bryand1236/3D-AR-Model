@@ -82,6 +82,22 @@ public class StartupAssetDownloader : MonoBehaviour
     }
 
     [Header("Settings")]
+    public bool UseUGUI = true;
+    public float OverallProgress => overallProgress;
+    public float CurrentFileProgress => currentFileProgress;
+    public int CurrentlyDownloadingIndex => currentlyDownloadingIndex;
+    public long TotalBytesToDownload => totalBytesToDownload;
+    public long TotalBytesDownloadedSoFar => totalBytesDownloadedSoFar;
+    public string CurrentStatusMessage => currentStatusMessage;
+    public string ErrorMessage => errorMessage;
+    public Texture2D PanelBgTex => panelBgTex;
+    public Texture2D BtnPrimaryTex => btnPrimaryTex;
+    public Texture2D BtnSecondaryTex => btnSecondaryTex;
+    public Texture2D BarBgTex => barBgTex;
+    public Texture2D BarFillTex => barFillTex;
+    public Texture2D ItemRowBgTex => itemRowBgTex;
+    public Texture2D ItemRowActiveTex => itemRowActiveTex;
+    public void EnsureTextures() { if (panelBgTex == null) CreateCleanTextures(); }
     public bool promptOnStartupIfMissing = true;
     public string overrideBaseUrl = "https://bryand1236.github.io/Wayang-Models/models/";
 
@@ -609,7 +625,7 @@ public class StartupAssetDownloader : MonoBehaviour
             solidPanel,
             solidPanel,
             new Color(0.32f, 0.18f, 0.11f, 0.90f),
-            1.2f
+            2.2f
         );
 
         // 3. Primary Button (full pill)
@@ -621,8 +637,8 @@ public class StartupAssetDownloader : MonoBehaviour
         // 4. Secondary Button (full pill)
         Color secSolid = new Color(0.14f, 0.08f, 0.05f, 0.95f);
         Color secHover = new Color(0.22f, 0.12f, 0.07f, 1.0f);
-        btnSecondaryTex = CreateRoundedGradientTexture(96, 44, 21, secSolid, secSolid, new Color(0.30f, 0.16f, 0.10f, 0.85f), 1.0f);
-        btnSecondaryHoverTex = CreateRoundedGradientTexture(96, 44, 21, secHover, secHover, new Color(0.40f, 0.22f, 0.14f, 0.90f), 1.0f);
+        btnSecondaryTex = CreateRoundedGradientTexture(96, 44, 21, secSolid, secSolid, new Color(0.30f, 0.16f, 0.10f, 0.85f), 2.0f);
+        btnSecondaryHoverTex = CreateRoundedGradientTexture(96, 44, 21, secHover, secHover, new Color(0.40f, 0.22f, 0.14f, 0.90f), 2.0f);
 
         // 5. Progress Bar Trough (full pill)
         Color barBg = new Color(0.10f, 0.05f, 0.03f, 0.98f);
@@ -745,6 +761,15 @@ public class StartupAssetDownloader : MonoBehaviour
 
     void OnGUI()
     {
+        if (UseUGUI)
+        {
+            if (GetComponent<StartupAssetDownloader_UGUI>() == null)
+            {
+                gameObject.AddComponent<StartupAssetDownloader_UGUI>();
+            }
+            return;
+        }
+
         if (currentState == DialogState.Closed)
         {
             return;

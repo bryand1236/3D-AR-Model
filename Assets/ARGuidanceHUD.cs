@@ -21,6 +21,49 @@ using Vuforia;
 [DisallowMultipleComponent]
 public class ARGuidanceHUD : MonoBehaviour
 {
+    [Header("UGUI Migration")]
+    [Tooltip("Render the HUD, previews, and confirmation dialogs using UGUI Canvas instead of OnGUI.")]
+    public bool UseUGUI = true;
+
+    public bool IsRecordingVideo => isRecordingVideo;
+    public bool HideUIForCapture => hideUIForCapture;
+    public bool IsCacheConfirmOpen => isCacheConfirmOpen;
+    public CaptureMode CurrentCaptureMode => currentCaptureMode;
+    public float VideoRecordStartTime => videoRecordStartTime;
+    public float VideoRecordedDuration => videoRecordedDuration;
+    public float HintAlpha => hintAlpha;
+    public float ReticleAlpha => reticleAlpha;
+    public float FlashAlpha => flashAlpha;
+    public bool IsCardTracked => (hasTrackedCard || lostGraceTimer < 0.6f) && !string.IsNullOrEmpty(currentTrackedName);
+    public string CurrentTrackedName => currentTrackedName;
+    public string ToastMessage => toastMessage;
+    public float ToastTimer => toastTimer;
+    public bool ShowLanguageButton => showLanguageButton;
+    public bool ShowSnapshotButton => showSnapshotButton;
+    public bool ShowCenterReticle => showCenterReticle;
+    public bool ShowTrackingHint => showTrackingHint;
+    public bool ShowCameraSwitchButton => showCameraSwitchButton;
+    public Texture2D SimplePillTex => simplePillTex;
+    public Texture2D PillBgTex => pillBgTex;
+    public Texture2D ModePillBgTex => modePillBgTex;
+    public Texture2D ModePillActiveTex => modePillActiveTex;
+    public Texture2D CacheCancelPillTex => cacheCancelPillTex;
+    public Texture2D CacheConfirmPillTex => cacheConfirmPillTex;
+    public Texture2D DownloadIconTex => downloadIconTex;
+    public Texture2D CameraSwitchIconTex => cameraSwitchIconTex;
+    public Texture2D ReticleTex => reticleTex;
+    public Texture2D CameraIconTex => cameraIconTex;
+    public Texture2D VideoRecIconTex => videoRecIconTex;
+    public Texture2D VideoStopIconTex => videoStopIconTex;
+    public Texture2D PendingScreenshotTex => pendingScreenshotTex;
+    public bool IsVideoPreviewActive => isVideoPreviewActive;
+    public Texture2D PendingVideoThumbTex => pendingVideoThumbTex;
+    public System.Collections.Generic.IReadOnlyList<Texture2D> PendingVideoGifFrames => pendingVideoGifFrames;
+    public void GetLanguagePillInfo(out Texture2D flag, out string code) => GetLanguagePillData(out flag, out code);
+    public void TriggerLanguageButton() => OnLanguageButtonClicked();
+    public void CloseCacheConfirm() { isCacheConfirmOpen = false; }
+    public void ConfirmClearCache() { isCacheConfirmOpen = false; ClearModelCacheAndReload(); }
+
     private static ARGuidanceHUD instance;
     public static ARGuidanceHUD Instance => instance;
 
@@ -82,6 +125,8 @@ public class ARGuidanceHUD : MonoBehaviour
     private bool isCapturing = false;
     public static bool IsScreenshotPreviewActive { get; private set; }
     private Texture2D pendingScreenshotTex;
+    private Texture2D pendingVideoThumbTex;
+    private readonly System.Collections.Generic.List<Texture2D> pendingVideoGifFrames = new System.Collections.Generic.List<Texture2D>();
     private byte[] pendingScreenshotBytes;
     private string pendingCachedPath;
     private string pendingFileName;
@@ -176,7 +221,7 @@ public class ARGuidanceHUD : MonoBehaviour
 
     private void CreateTextures()
     {
-        pillBgTex = MakePillTex(64, 32, 14, new Color(0.08f, 0.08f, 0.12f, 0.88f), new Color(1.0f, 0.65f, 0.15f, 0.85f), 1);
+        pillBgTex = MakePillTex(64, 32, 14, new Color(0.08f, 0.08f, 0.12f, 0.88f), new Color(1.0f, 0.65f, 0.15f, 0.85f), 2);
         toastBgTex = MakeTex(1, 1, new Color(0.05f, 0.05f, 0.08f, 0.92f));
         flashWhiteTex = MakeTex(1, 1, Color.white);
 
@@ -186,8 +231,8 @@ public class ARGuidanceHUD : MonoBehaviour
         Color pillBorder = new Color(0.85f, 0.68f, 0.35f, 0.65f);
         Color pillBorderPressed = new Color(1.0f, 0.82f, 0.45f, 0.90f);
 
-        simplePillTex = MakePillTex(64, 40, 20, pillFill, pillBorder, 1);
-        simplePillPressedTex = MakePillTex(64, 40, 20, pillFillPressed, pillBorderPressed, 1);
+        simplePillTex = MakePillTex(64, 40, 20, pillFill, pillBorder, 2);
+        simplePillPressedTex = MakePillTex(64, 40, 20, pillFillPressed, pillBorderPressed, 2);
 
         // Download 3D Models Pill Texture (rich dark cocoa with warm antique gold border)
         Color dlFill = new Color(0.16f, 0.10f, 0.06f, 0.92f);
@@ -195,8 +240,8 @@ public class ARGuidanceHUD : MonoBehaviour
         Color dlBorder = new Color(0.88f, 0.70f, 0.35f, 0.75f);
         Color dlBorderPressed = new Color(1.0f, 0.85f, 0.45f, 0.95f);
 
-        downloadPillTex = MakePillTex(96, 96, 46, dlFill, dlBorder, 2);
-        downloadPillPressedTex = MakePillTex(96, 96, 46, dlFillPressed, dlBorderPressed, 2);
+        downloadPillTex = MakePillTex(96, 96, 46, dlFill, dlBorder, 3);
+        downloadPillPressedTex = MakePillTex(96, 96, 46, dlFillPressed, dlBorderPressed, 3);
 
         // Load Download Icon textures
         downloadIconTex = LoadTexture("DownloadIcon", "Assets/Resources/DownloadIcon.png");
@@ -274,10 +319,10 @@ public class ARGuidanceHUD : MonoBehaviour
         reticleTex = MakeReticleTex(120, 160);
         videoRecIconTex = MakeVideoShutterTex(96, isRecordingIcon: false);
         videoStopIconTex = MakeVideoShutterTex(96, isRecordingIcon: true);
-        modePillBgTex = MakePillTex(96, 36, 17, new Color(0.10f, 0.06f, 0.04f, 0.90f), new Color(0.85f, 0.68f, 0.35f, 0.55f), 1);
-        modePillActiveTex = MakePillTex(96, 28, 13, new Color(0.82f, 0.38f, 0.14f, 0.98f), new Color(0.95f, 0.62f, 0.28f, 0.85f), 1);
-        cacheCancelPillTex = MakePillTex(96, 40, 20, new Color(0.76f, 0.16f, 0.16f, 0.96f), new Color(0.95f, 0.35f, 0.35f, 0.9f), 1);
-        cacheConfirmPillTex = MakePillTex(96, 40, 20, new Color(0.16f, 0.60f, 0.28f, 0.96f), new Color(0.35f, 0.88f, 0.45f, 0.9f), 1);
+        modePillBgTex = MakePillTex(96, 36, 17, new Color(0.10f, 0.06f, 0.04f, 0.90f), new Color(0.85f, 0.68f, 0.35f, 0.55f), 2);
+        modePillActiveTex = MakePillTex(96, 28, 13, new Color(0.82f, 0.38f, 0.14f, 0.98f), new Color(0.95f, 0.62f, 0.28f, 0.85f), 2);
+        cacheCancelPillTex = MakePillTex(96, 40, 20, new Color(0.76f, 0.16f, 0.16f, 0.96f), new Color(0.95f, 0.35f, 0.35f, 0.9f), 2);
+        cacheConfirmPillTex = MakePillTex(96, 40, 20, new Color(0.16f, 0.60f, 0.28f, 0.96f), new Color(0.35f, 0.88f, 0.45f, 0.9f), 2);
         trashIconTex = MakeTrashIconTex(24);
     }
 
@@ -829,6 +874,15 @@ public class ARGuidanceHUD : MonoBehaviour
 
         if (reticleTex == null || pillBgTex == null) CreateTextures();
 
+        if (UseUGUI)
+        {
+            if (GetComponent<ARGuidanceHUD_UGUI>() == null)
+            {
+                gameObject.AddComponent<ARGuidanceHUD_UGUI>();
+            }
+            return;
+        }
+
         // Responsive scaling: combine DPI scale with resolution scale so UI is never microscopic on high-res displays/PC Game View
         float dpiScale = Screen.dpi > 0 ? (Screen.dpi / 160f) : 1f;
         float resScale = Mathf.Min(Screen.width, Screen.height) / 540f; // 540p baseline
@@ -1140,19 +1194,19 @@ public class ARGuidanceHUD : MonoBehaviour
         {
             case 0:
                 flagTex = flagIdTex;
-                codeLabel = "ID ▾";
+                codeLabel = "ID";
                 break;
             case 1:
                 flagTex = flagUkTex;
-                codeLabel = "EN ▾";
+                codeLabel = "EN";
                 break;
             case 2:
                 flagTex = flagJawaTex;
-                codeLabel = "JV ▾";
+                codeLabel = "JV";
                 break;
             default:
                 flagTex = flagIdTex;
-                codeLabel = "ID ▾";
+                codeLabel = "ID";
                 break;
         }
     }
@@ -1340,7 +1394,7 @@ public class ARGuidanceHUD : MonoBehaviour
         int nextIndex = (LanguageSwitcher.GlobalLanguageIndex + 1) % 3;
         LanguageSwitcher.SetGlobalLanguage(nextIndex);
 
-        string toastLang = nextIndex == 0 ? "🇮🇩 Bahasa Indonesia" : (nextIndex == 1 ? "🇬🇧 English" : "🚩 Basa Jawa (Aksara Jawa)");
+        string toastLang = nextIndex == 0 ? "ID Bahasa Indonesia" : (nextIndex == 1 ? "EN English" : "JV Basa Jawa");
         ShowToast(toastLang, 1.6f);
     }
 
@@ -1854,6 +1908,7 @@ public class ARGuidanceHUD : MonoBehaviour
 #endif
 
         videoRecordedDuration = Mathf.Max(0.1f, Time.realtimeSinceStartup - videoRecordStartTime);
+        StartCoroutine(CaptureVideoThumbRoutine());
         isRecordingVideo = false;
 
 #if UNITY_WEBGL && !UNITY_EDITOR
@@ -1906,14 +1961,21 @@ public class ARGuidanceHUD : MonoBehaviour
             yield break;
         }
 #else
-        var aviFrames = new List<byte[]>();
+        var recordedTextures = new List<Texture2D>();
         Texture2D readTex = new Texture2D(recW, recH, TextureFormat.RGB24, false);
 #endif
 
-        RenderTexture rt = RenderTexture.GetTemporary(recW, recH, 0, RenderTextureFormat.ARGB32);
+        RenderTexture rt = RenderTexture.GetTemporary(recW, recH, 24, RenderTextureFormat.ARGB32);
+        for (int i = 0; i < pendingVideoGifFrames.Count; i++)
+        {
+            if (pendingVideoGifFrames[i] != null) Destroy(pendingVideoGifFrames[i]);
+        }
+        pendingVideoGifFrames.Clear();
+
         isRecordingVideo = true;
         videoRecordStartTime = Time.realtimeSinceStartup;
         float nextCaptureTime = Time.realtimeSinceStartup;
+        int capturedCount = 0;
 
         while (isRecordingVideo)
         {
@@ -1926,7 +1988,24 @@ public class ARGuidanceHUD : MonoBehaviour
 
             try
             {
-                ScreenCapture.CaptureScreenshotIntoRenderTexture(rt);
+                Camera[] cams = Camera.allCameras;
+                if (cams != null && cams.Length > 0)
+                {
+                    System.Array.Sort(cams, (a, b) => a.depth.CompareTo(b.depth));
+                    for (int c = 0; c < cams.Length; c++)
+                    {
+                        Camera cam = cams[c];
+                        if (cam == null || !cam.enabled) continue;
+                        RenderTexture prevCamRt = cam.targetTexture;
+                        cam.targetTexture = rt;
+                        cam.Render();
+                        cam.targetTexture = prevCamRt;
+                    }
+                }
+                else
+                {
+                    ScreenCapture.CaptureScreenshotIntoRenderTexture(rt);
+                }
 #if UNITY_ANDROID && !UNITY_EDITOR
                 var req = AsyncGPUReadback.Request(rt, 0, TextureFormat.RGBA32);
                 req.WaitForCompletion();
@@ -1945,11 +2024,17 @@ public class ARGuidanceHUD : MonoBehaviour
                 readTex.ReadPixels(new Rect(0, 0, recW, recH), 0, 0, false);
                 readTex.Apply(false, false);
                 RenderTexture.active = prev;
-                byte[] jpg = ImageConversion.EncodeToJPG(readTex, 75);
-                if (jpg != null && jpg.Length > 0)
+
+                var frameCopy = new Texture2D(recW, recH, TextureFormat.RGB24, false);
+                frameCopy.SetPixels32(readTex.GetPixels32());
+                frameCopy.Apply(false, false);
+                recordedTextures.Add(frameCopy);
+
+                if (capturedCount % 3 == 0 && pendingVideoGifFrames.Count < 20)
                 {
-                    aviFrames.Add(jpg);
+                    pendingVideoGifFrames.Add(frameCopy);
                 }
+                capturedCount++;
 #endif
             }
             catch (System.Exception ex)
@@ -1969,9 +2054,22 @@ public class ARGuidanceHUD : MonoBehaviour
         catch {}
 #else
         Destroy(readTex);
-        if (aviFrames.Count > 0)
+        if (recordedTextures.Count > 0)
         {
-            WriteMjpegAvi(outputPath, recW, recH, targetFps, aviFrames);
+            var aviFrames = new List<byte[]>(recordedTextures.Count);
+            for (int i = 0; i < recordedTextures.Count; i++)
+            {
+                byte[] jpg = ImageConversion.EncodeToJPG(recordedTextures[i], 75);
+                if (jpg != null && jpg.Length > 0) aviFrames.Add(jpg);
+                if (!pendingVideoGifFrames.Contains(recordedTextures[i]))
+                {
+                    Destroy(recordedTextures[i]);
+                }
+            }
+            if (aviFrames.Count > 0)
+            {
+                WriteMjpegAvi(outputPath, recW, recH, targetFps, aviFrames);
+            }
         }
 #endif
 
@@ -1979,7 +2077,10 @@ public class ARGuidanceHUD : MonoBehaviour
 
         if (File.Exists(outputPath) && new FileInfo(outputPath).Length > 0)
         {
-            DiscardPendingVideo(deleteCachedFile: true);
+            if (!string.IsNullOrEmpty(pendingVideoPath) && File.Exists(pendingVideoPath))
+            {
+                try { File.Delete(pendingVideoPath); } catch {}
+            }
             pendingVideoPath = outputPath;
             pendingVideoFileName = fileName;
             isVideoPreviewActive = true;
@@ -2157,8 +2258,47 @@ public class ARGuidanceHUD : MonoBehaviour
         }
     }
 
+    private IEnumerator CaptureVideoGifFramesRoutine()
+    {
+        for (int i = 0; i < pendingVideoGifFrames.Count; i++)
+        {
+            if (pendingVideoGifFrames[i] != null) Destroy(pendingVideoGifFrames[i]);
+        }
+        pendingVideoGifFrames.Clear();
+
+        while (isRecordingVideo)
+        {
+            yield return new WaitForSeconds(0.20f);
+            if (!isRecordingVideo) break;
+            if (pendingVideoGifFrames.Count >= 20) break;
+            hideUIForCapture = true;
+            yield return new WaitForEndOfFrame();
+            try
+            {
+                var frame = ScreenCapture.CaptureScreenshotAsTexture();
+                if (frame != null) pendingVideoGifFrames.Add(frame);
+            }
+            catch {}
+            hideUIForCapture = false;
+        }
+    }
+
+    private IEnumerator CaptureVideoThumbRoutine()
+    {
+        hideUIForCapture = true;
+        yield return new WaitForEndOfFrame();
+        if (pendingVideoThumbTex != null) Destroy(pendingVideoThumbTex);
+        try { pendingVideoThumbTex = ScreenCapture.CaptureScreenshotAsTexture(); } catch { pendingVideoThumbTex = null; }
+        hideUIForCapture = false;
+    }
+
     public void DiscardPendingVideo(bool deleteCachedFile = true)
     {
+        for (int i = 0; i < pendingVideoGifFrames.Count; i++)
+        {
+            if (pendingVideoGifFrames[i] != null) Destroy(pendingVideoGifFrames[i]);
+        }
+        pendingVideoGifFrames.Clear();
         if (deleteCachedFile && !string.IsNullOrEmpty(pendingVideoPath))
         {
             try

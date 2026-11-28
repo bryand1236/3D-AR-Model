@@ -1,54 +1,95 @@
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
+#if ENABLE_INPUT_SYSTEM
+using UnityEngine.InputSystem.UI;
+#endif
 
 /// <summary>
-/// UGUI Canvas implementation matching the OnGUI() Wayang AR HUD layout,
-/// reusing the exact procedural textures (pillBgTex, modePillBgTex,
-/// modePillActiveTex, reticleTex, language flags, and shutter icons).
+/// Full UGUI Canvas implementation of ARGuidanceHUD using 9-sliced SDF pill sprites
+/// for smooth unstretched edges and complete parity with OnGUI() interactions.
 /// </summary>
 [DisallowMultipleComponent]
 public class ARGuidanceHUD_UGUI : MonoBehaviour
 {
     private ARGuidanceHUD hud;
     private Canvas canvas;
-    private CanvasGroup hudGroup;
+    private CanvasGroup liveHudGroup;
 
     // Top bar
-    private RawImage langBgImg;
+    private GameObject langPillGo;
+    private Image langPillBg;
     private RawImage langFlagImg;
     private TMP_Text langLabel;
     private GameObject dlBtnGo;
-    private RawImage dlBgImg;
-    private GameObject cacheBtnGo;
-    private RawImage cacheBgImg;
-    private RawImage cacheIconImg;
+    private RawImage dlBtnImg;
+    private GameObject camSwitchGo;
+    private RawImage camSwitchImg;
 
-    // Center reticle
+    // Toast
+    private GameObject toastGo;
+    private Image toastBg;
+    private TMP_Text toastText;
+
+    // Reticle
     private RawImage reticleImg;
 
     // Bottom dock
+    private GameObject bannerGo;
     private CanvasGroup bannerGroup;
-    private RawImage bannerBgImg;
+    private Image bannerBg;
     private TMP_Text bannerText;
+    private GameObject shutterGo;
     private RawImage shutterImg;
+    private Image shutterCoreImg;
     private GameObject recDurationGo;
-    private RawImage recDurBgImg;
+    private Image recDurBg;
     private TMP_Text recDurationText;
     private GameObject modePillGo;
-    private RawImage modePillBgImg;
-    private RawImage fotoTabBgImg;
-    private RawImage videoTabBgImg;
+    private Image modePillBg;
+    private RectTransform modeSliderRt;
+    private Image modeSliderImg;
+    private Image fotoTabBg;
+    private Image videoTabBg;
     private TMP_Text fotoTabText;
     private TMP_Text videoTabText;
+    private float modeSlideT = 0f;
 
-    // Preview overlay
+    // Overlays
+    private Image flashOverlayImg;
     private GameObject previewOverlayGo;
-    private RawImage previewImg;
+    private Image previewCardBg;
     private TMP_Text previewTitleText;
+    private RawImage previewShotImg;
+    private TMP_Text previewInfoText;
+    private Image previewDiscardBg;
+    private TMP_Text previewDiscardText;
+    private Image previewSaveBg;
+    private TMP_Text previewSaveText;
 
-    private static readonly Color Ivory = new Color(0.98f, 0.94f, 0.86f, 1f);
-    private static readonly Color Gold = new Color(0.95f, 0.78f, 0.32f, 1f);
+    private GameObject cacheConfirmGo;
+    private Image cacheCardBg;
+    private TMP_Text cacheTitleText;
+    private TMP_Text cacheBodyText;
+    private Image cacheCancelBg;
+    private TMP_Text cacheCancelText;
+    private Image cacheConfirmBg;
+    private TMP_Text cacheConfirmText;
+
+    // Cached 9-sliced sprites
+    private Sprite simplePillSprite;
+    private Sprite pillBgSprite;
+    private Sprite modePillBgSprite;
+    private Sprite modeActiveSprite;
+    private Sprite cancelPillSprite;
+    private Sprite confirmPillSprite;
+    private Sprite toastSprite;
+
+    private static readonly Color Ivory = new Color(0.96f, 0.93f, 0.88f, 1f);
+    private static readonly Color Gold = new Color(1.0f, 0.70f, 0.18f, 1f);
+    private static readonly Color SoftGold = new Color(1.0f, 0.92f, 0.65f, 1f);
+    private static readonly Color HintIvory = new Color(0.96f, 0.92f, 0.85f, 0.95f);
 
     private void Start()
     {
@@ -58,131 +99,324 @@ public class ARGuidanceHUD_UGUI : MonoBehaviour
             enabled = false;
             return;
         }
+        EnsureEventSystem();
         BuildCanvas();
+    }
+
+    public static void EnsureEventSystem()
+    {
+        if (EventSystem.current != null || Object.FindAnyObjectByType<EventSystem>() != null) return;
+        GameObject esGo = new GameObject("EventSystem");
+        esGo.AddComponent<EventSystem>();
+#if ENABLE_INPUT_SYSTEM
+        esGo.AddComponent<InputSystemUIInputModule>();
+#else
+        esGo.AddComponent<StandaloneInputModule>();
+#endif
+        DontDestroyOnLoad(esGo);
     }
 
     private void Update()
     {
         if (hud == null || canvas == null) return;
 
-        bool showPreview = ARGuidanceHUD.IsScreenshotPreviewActive || hud.IsVideoPreviewActive;
-        bool hideHud = StartupAssetDownloader.IsModalActive || showPreview;
-        hudGroup.alpha = hideHud ? 0f : 1f;
-        hudGroup.blocksRaycasts = !hideHud;
-
-        if (previewOverlayGo != null)
+        // Hide entire UGUI canvas while capturing a clean camera screenshot
+        if (hud.HideUIForCapture)
         {
-            previewOverlayGo.SetActive(showPreview);
-            if (showPreview)
+            if (canvas.enabled) canvas.enabled = false;
+            return;
+        }
+        if (!canvas.enabled) canvas.enabled = true;
+
+        BindSpritesIfNeeded();
+
+        // Camera flash
+        if (flashOverlayImg != null)
+        {
+            bool showFlash = hud.FlashAlpha > 0.01f;
+            flashOverlayImg.gameObject.SetActive(showFlash);
+            if (showFlash) flashOverlayImg.color = new Color(1f, 1f, 1f, hud.FlashAlpha);
+        }
+
+        bool modalActive = StartupAssetDownloader.IsModalActive;
+        bool showPhotoPrev = ARGuidanceHUD.IsScreenshotPreviewActive && hud.PendingScreenshotTex != null;
+        bool showVideoPrev = hud.IsVideoPreviewActive;
+        bool showCacheConf = hud.IsCacheConfirmOpen;
+
+        if (modalActive)
+        {
+            SetLiveHudVisible(false);
+            if (previewOverlayGo != null) previewOverlayGo.SetActive(false);
+            if (cacheConfirmGo != null) cacheConfirmGo.SetActive(false);
+            return;
+        }
+
+        if (showPhotoPrev || showVideoPrev)
+        {
+            SetLiveHudVisible(false);
+            if (cacheConfirmGo != null) cacheConfirmGo.SetActive(false);
+            UpdatePreviewOverlay(showPhotoPrev);
+            return;
+        }
+
+        if (showCacheConf)
+        {
+            SetLiveHudVisible(false);
+            if (previewOverlayGo != null) previewOverlayGo.SetActive(false);
+            UpdateCacheConfirmOverlay();
+            return;
+        }
+
+        if (previewOverlayGo != null) previewOverlayGo.SetActive(false);
+        if (cacheConfirmGo != null) cacheConfirmGo.SetActive(false);
+        SetLiveHudVisible(true);
+
+        UpdateLiveHud();
+    }
+
+    private void SetLiveHudVisible(bool visible)
+    {
+        if (liveHudGroup == null) return;
+        liveHudGroup.alpha = visible ? 1f : 0f;
+        liveHudGroup.blocksRaycasts = visible;
+        liveHudGroup.interactable = visible;
+    }
+
+    private void BindSpritesIfNeeded()
+    {
+        if (simplePillSprite == null && hud.SimplePillTex != null)
+        {
+            simplePillSprite = ToSlicedSprite(hud.SimplePillTex, 20);
+            if (langPillBg != null) langPillBg.sprite = simplePillSprite;
+            if (recDurBg != null) recDurBg.sprite = simplePillSprite;
+        }
+        if (pillBgSprite == null && hud.PillBgTex != null)
+        {
+            pillBgSprite = ToSlicedSprite(hud.PillBgTex, 14);
+            if (bannerBg != null) bannerBg.sprite = pillBgSprite;
+            if (previewCardBg != null) previewCardBg.sprite = pillBgSprite;
+            if (cacheCardBg != null) cacheCardBg.sprite = pillBgSprite;
+        }
+        if (modePillBgSprite == null && hud.ModePillBgTex != null)
+        {
+            modePillBgSprite = ToSlicedSprite(hud.ModePillBgTex, 17);
+            if (modePillBg != null) modePillBg.sprite = modePillBgSprite;
+        }
+        if (modeActiveSprite == null && hud.ModePillActiveTex != null)
+        {
+            modeActiveSprite = ToSlicedSprite(hud.ModePillActiveTex, 13);
+            if (modeSliderImg != null) modeSliderImg.sprite = modeActiveSprite;
+        }
+        if (cancelPillSprite == null && hud.CacheCancelPillTex != null)
+        {
+            cancelPillSprite = ToSlicedSprite(hud.CacheCancelPillTex, 20);
+            if (cacheCancelBg != null) cacheCancelBg.sprite = cancelPillSprite;
+        }
+        if (confirmPillSprite == null && hud.CacheConfirmPillTex != null)
+        {
+            confirmPillSprite = ToSlicedSprite(hud.CacheConfirmPillTex, 20);
+            if (cacheConfirmBg != null) cacheConfirmBg.sprite = confirmPillSprite;
+        }
+        if (toastSprite == null && hud.SimplePillTex != null)
+        {
+            toastSprite = simplePillSprite;
+            if (toastBg != null) toastBg.sprite = toastSprite;
+        }
+        if (previewDiscardBg != null && previewDiscardBg.sprite == null && simplePillSprite != null)
+            previewDiscardBg.sprite = simplePillSprite;
+        if (previewSaveBg != null && previewSaveBg.sprite == null && modeActiveSprite != null)
+            previewSaveBg.sprite = modeActiveSprite;
+    }
+
+    private void UpdateLiveHud()
+    {
+        // 1. Language Pill
+        if (langPillGo != null) langPillGo.SetActive(hud.ShowLanguageButton);
+        if (hud.ShowLanguageButton)
+        {
+            hud.GetLanguagePillInfo(out Texture2D flagTex, out string code);
+            if (langFlagImg != null && flagTex != null) langFlagImg.texture = flagTex;
+            if (langLabel != null) langLabel.text = code;
+        }
+
+        // 2. Top-Right Download & optional Camera Switch
+        bool showCam = false;
+#if !UNITY_WEBGL
+        showCam = hud.ShowCameraSwitchButton;
+#endif
+        if (camSwitchGo != null)
+        {
+            camSwitchGo.SetActive(showCam && !hud.IsRecordingVideo);
+            if (showCam && camSwitchImg != null && camSwitchImg.texture == null && hud.CameraSwitchIconTex != null)
+                camSwitchImg.texture = hud.CameraSwitchIconTex;
+        }
+
+        if (dlBtnGo != null)
+        {
+            dlBtnGo.SetActive(!hud.IsRecordingVideo);
+            if (dlBtnImg != null && dlBtnImg.texture == null && hud.DownloadIconTex != null)
+                dlBtnImg.texture = hud.DownloadIconTex;
+        }
+
+        // 3. Toast Banner
+        if (toastGo != null)
+        {
+            bool hasToast = hud.ToastTimer > 0f && !string.IsNullOrEmpty(hud.ToastMessage);
+            toastGo.SetActive(hasToast);
+            if (hasToast && toastText != null) toastText.text = hud.ToastMessage;
+        }
+
+        // 4. Center AR Reticle
+        if (reticleImg != null)
+        {
+            if (reticleImg.texture == null && hud.ReticleTex != null) reticleImg.texture = hud.ReticleTex;
+            bool showRet = hud.ShowCenterReticle && hud.ReticleAlpha > 0.01f && !hud.IsRecordingVideo;
+            reticleImg.gameObject.SetActive(showRet);
+            if (showRet) reticleImg.color = new Color(1f, 1f, 1f, hud.ReticleAlpha);
+        }
+
+        // 5. Bottom Guidance Banner
+        if (bannerGo != null)
+        {
+            bool tracked = hud.IsCardTracked;
+            bool showBan = hud.ShowTrackingHint && (tracked || hud.HintAlpha > 0.01f) && !hud.IsRecordingVideo;
+            bannerGo.SetActive(showBan);
+            if (showBan)
             {
-                bool isPhotoPrev = ARGuidanceHUD.IsScreenshotPreviewActive;
-                if (previewTitleText != null)
-                    previewTitleText.text = isPhotoPrev ? "Pratinjau Foto" : "Pratinjau Video";
-                if (previewImg != null)
+                bannerGroup.alpha = tracked ? 1f : hud.HintAlpha;
+                if (tracked)
                 {
-                    previewImg.gameObject.SetActive(isPhotoPrev && hud.PendingScreenshotTex != null);
-                    if (isPhotoPrev && hud.PendingScreenshotTex != null)
-                        previewImg.texture = hud.PendingScreenshotTex;
+                    bannerText.text = hud.CurrentTrackedName;
+                    bannerText.color = Gold;
+                    bannerText.fontStyle = FontStyles.Bold;
+                }
+                else
+                {
+                    int l = LanguageSwitcher.GlobalLanguageIndex;
+                    bannerText.text = l == 1
+                        ? "Point camera at Wayang card"
+                        : (l == 2 ? "Arahna kamera marang kertu Wayang" : "Arahkan kamera ke kartu Wayang");
+                    bannerText.color = HintIvory;
+                    bannerText.fontStyle = FontStyles.Normal;
                 }
             }
         }
 
-        if (hideHud) return;
-
-        // Assign shared OnGUI textures once available
-        if (hud.PillBgTex != null)
+        // 6. Shutter + Recording Duration + Mode Pill
+        if (shutterGo != null) shutterGo.SetActive(hud.ShowSnapshotButton);
+        if (hud.ShowSnapshotButton)
         {
-            if (langBgImg != null && langBgImg.texture == null) langBgImg.texture = hud.PillBgTex;
-            if (dlBgImg != null && dlBgImg.texture == null) dlBgImg.texture = hud.PillBgTex;
-            if (cacheBgImg != null && cacheBgImg.texture == null) cacheBgImg.texture = hud.PillBgTex;
-            if (bannerBgImg != null && bannerBgImg.texture == null) bannerBgImg.texture = hud.PillBgTex;
-            if (recDurBgImg != null && recDurBgImg.texture == null) recDurBgImg.texture = hud.PillBgTex;
-        }
-        if (modePillBgImg != null && modePillBgImg.texture == null && hud.ModePillBgTex != null)
-            modePillBgImg.texture = hud.ModePillBgTex;
+            float targetT = (hud.CurrentCaptureMode == ARGuidanceHUD.CaptureMode.Photo) ? 0f : 1f;
+            modeSlideT = Mathf.MoveTowards(modeSlideT, targetT, Time.unscaledDeltaTime * 4.5f);
+            float eased = Mathf.SmoothStep(0f, 1f, modeSlideT);
 
-        // Language pill with flag
-        hud.GetLanguagePillInfo(out Texture2D curFlag, out string curCode);
-        if (langFlagImg != null && curFlag != null) langFlagImg.texture = curFlag;
-        if (langLabel != null) langLabel.text = curCode;
-
-        // Download badge visibility
-        if (dlBtnGo != null)
-            dlBtnGo.SetActive(!StartupAssetDownloader.AreAllModelsCached() && !hud.IsRecordingVideo);
-
-        // Cache button
-        if (cacheBtnGo != null) cacheBtnGo.SetActive(!hud.IsRecordingVideo);
-        if (cacheIconImg != null && hud.RefreshIconTex != null && cacheIconImg.texture == null)
-            cacheIconImg.texture = hud.RefreshIconTex;
-
-        // Center AR Reticle
-        if (reticleImg != null)
-        {
-            if (reticleImg.texture == null && hud.ReticleTex != null)
-                reticleImg.texture = hud.ReticleTex;
-            reticleImg.color = new Color(1f, 1f, 1f, hud.ReticleAlpha);
-            reticleImg.gameObject.SetActive(hud.ReticleAlpha > 0.01f && !hud.IsRecordingVideo);
-        }
-
-        // Guidance banner
-        if (bannerGroup != null) bannerGroup.alpha = hud.HintAlpha;
-        if (bannerText != null)
-        {
-            if (hud.IsCardTracked)
+            if (shutterImg != null && shutterCoreImg != null)
             {
-                bannerText.text = hud.CurrentTrackedName;
+                if (hud.IsRecordingVideo)
+                {
+                    shutterImg.texture = hud.VideoStopIconTex;
+                    shutterImg.enabled = true;
+                    shutterCoreImg.enabled = false;
+                }
+                else
+                {
+                    shutterImg.texture = MakeShutterRingTex(96);
+                    shutterImg.enabled = true;
+                    shutterCoreImg.enabled = true;
+                    shutterCoreImg.color = Color.Lerp(Color.white, new Color(0.90f, 0.16f, 0.16f, 1f), eased);
+                }
             }
-            else
+
+            if (recDurationGo != null)
             {
-                int langIdx = Mathf.Clamp(LanguageSwitcher.GlobalLanguageIndex, 0, 2);
-                bannerText.text = langIdx == 1
-                    ? "Point camera at Wayang card"
-                    : (langIdx == 2 ? "Arahna kamera marang kertu Wayang" : "Arahkan kamera ke kartu Wayang");
+                recDurationGo.SetActive(hud.IsRecordingVideo);
+                if (hud.IsRecordingVideo && recDurationText != null)
+                {
+                    float elapsed = Mathf.Max(0f, Time.realtimeSinceStartup - hud.VideoRecordStartTime);
+                    int mins = Mathf.FloorToInt(elapsed / 60f);
+                    int secs = Mathf.FloorToInt(elapsed % 60f);
+                    recDurationText.text = $"{mins:00}:{secs:00}";
+                }
             }
-        }
 
-        // Shutter icon
-        if (shutterImg != null)
-        {
-            shutterImg.texture = hud.CurrentCaptureMode == ARGuidanceHUD.CaptureMode.Photo
-                ? hud.CameraIconTex
-                : (hud.IsRecordingVideo ? hud.VideoStopIconTex : hud.VideoRecIconTex);
-        }
-
-        // Recording duration pill (only duration MM:SS)
-        if (recDurationGo != null)
-        {
-            recDurationGo.SetActive(hud.IsRecordingVideo);
-            if (hud.IsRecordingVideo && recDurationText != null)
+            if (modePillGo != null)
             {
-                float elapsed = Mathf.Max(0f, Time.realtimeSinceStartup - hud.VideoRecordStartTime);
-                int mins = Mathf.FloorToInt(elapsed / 60f);
-                int secs = Mathf.FloorToInt(elapsed % 60f);
-                recDurationText.text = $"{mins:00}:{secs:00}";
+                modePillGo.SetActive(!hud.IsRecordingVideo);
+
+                if (modeSliderRt != null)
+                {
+                    modeSliderRt.anchorMin = new Vector2(Mathf.Lerp(0.02f, 0.50f, eased), 0.09f);
+                    modeSliderRt.anchorMax = new Vector2(Mathf.Lerp(0.50f, 0.98f, eased), 0.91f);
+                    modeSliderRt.offsetMin = Vector2.zero;
+                    modeSliderRt.offsetMax = Vector2.zero;
+                }
+
+                Color inactiveCol = new Color(0.78f, 0.74f, 0.68f, 1f);
+                int l = LanguageSwitcher.GlobalLanguageIndex;
+                if (fotoTabText != null)
+                {
+                    fotoTabText.text = l == 1 ? "Photo" : "Foto";
+                    fotoTabText.color = Color.Lerp(Color.white, inactiveCol, eased);
+                }
+                if (videoTabText != null)
+                {
+                    videoTabText.color = Color.Lerp(inactiveCol, Color.white, eased);
+                }
             }
         }
+        else
+        {
+            if (recDurationGo != null) recDurationGo.SetActive(false);
+            if (modePillGo != null) modePillGo.SetActive(false);
+        }
+    }
 
-        // Mode pill [ Foto | Video ]
-        if (modePillGo != null) modePillGo.SetActive(!hud.IsRecordingVideo);
-        bool isPhoto = hud.CurrentCaptureMode == ARGuidanceHUD.CaptureMode.Photo;
-        if (fotoTabBgImg != null)
+    private void UpdatePreviewOverlay(bool isPhoto)
+    {
+        if (previewOverlayGo == null) return;
+        previewOverlayGo.SetActive(true);
+
+        int l = LanguageSwitcher.GlobalLanguageIndex;
+        Texture2D tex = isPhoto ? hud.PendingScreenshotTex : hud.PendingVideoThumbTex;
+        if (!isPhoto && hud.PendingVideoGifFrames != null && hud.PendingVideoGifFrames.Count > 0)
         {
-            fotoTabBgImg.texture = isPhoto ? hud.ModePillActiveTex : null;
-            fotoTabBgImg.color = isPhoto ? Color.white : Color.clear;
+            int frameIdx = Mathf.FloorToInt(Time.realtimeSinceStartup * 5f) % hud.PendingVideoGifFrames.Count;
+            tex = hud.PendingVideoGifFrames[frameIdx];
         }
-        if (videoTabBgImg != null)
+        previewShotImg.gameObject.SetActive(true);
+        previewShotImg.texture = tex;
+        previewShotImg.uvRect = new Rect(0f, 0f, 1f, 1f);
+        AspectRatioFitter arf = previewShotImg.GetComponent<AspectRatioFitter>();
+        if (arf != null && tex != null && tex.height > 0)
+            arf.aspectRatio = (float)tex.width / tex.height;
+        previewInfoText.gameObject.SetActive(false);
+
+        if (isPhoto)
         {
-            videoTabBgImg.texture = !isPhoto ? hud.ModePillActiveTex : null;
-            videoTabBgImg.color = !isPhoto ? Color.white : Color.clear;
+            previewTitleText.text = l == 1 ? "Save this photo to Gallery?" : (l == 2 ? "Simpen foto iki ing Galeri?" : "Simpan foto ini ke Galeri?");
+            previewDiscardText.text = l == 1 ? "Discard" : "Batal";
+            previewSaveText.text = l == 1 ? "Save" : (l == 2 ? "Simpen" : "Simpan");
         }
-        int lIdx = Mathf.Clamp(LanguageSwitcher.GlobalLanguageIndex, 0, 2);
-        if (fotoTabText != null)
+        else
         {
-            fotoTabText.text = lIdx == 1 ? "Photo" : "Foto";
-            fotoTabText.color = isPhoto ? Color.white : new Color(0.78f, 0.74f, 0.68f, 1f);
+            previewTitleText.text = l == 1 ? "Save this video to Gallery?" : (l == 2 ? "Simpen video iki ing Galeri?" : "Simpan video ini ke Galeri?");
+            previewDiscardText.text = l == 1 ? "Discard" : "Batal";
+            previewSaveText.text = l == 1 ? "Save" : (l == 2 ? "Simpen" : "Simpan");
         }
-        if (videoTabText != null)
-            videoTabText.color = !isPhoto ? Color.white : new Color(0.78f, 0.74f, 0.68f, 1f);
+    }
+
+    private void UpdateCacheConfirmOverlay()
+    {
+        if (cacheConfirmGo == null) return;
+        cacheConfirmGo.SetActive(true);
+
+        int l = LanguageSwitcher.GlobalLanguageIndex;
+        cacheTitleText.text = l == 1 ? "Clear Model Cache?" : (l == 2 ? "Busak Cache Model?" : "Hapus Cache Model?");
+        cacheBodyText.text = l == 1
+            ? "3D models will be re-downloaded."
+            : (l == 2 ? "Model 3D bakal diundhuh maneh." : "Model 3D akan diunduh ulang.");
+        cacheCancelText.text = l == 1 ? "Cancel" : "Batal";
+        cacheConfirmText.text = l == 1 ? "Clear" : (l == 2 ? "Busak" : "Hapus");
     }
 
     private void BuildCanvas()
@@ -196,100 +430,125 @@ public class ARGuidanceHUD_UGUI : MonoBehaviour
 
         CanvasScaler scaler = canvasGo.AddComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-        scaler.referenceResolution = new Vector2(1080f, 1920f);
+        scaler.referenceResolution = new Vector2(574f, 1020f);
         scaler.matchWidthOrHeight = 0.5f;
 
         canvasGo.AddComponent<GraphicRaycaster>();
-        hudGroup = canvasGo.AddComponent<CanvasGroup>();
 
-        BuildReticle(canvasGo.transform);
-        BuildTopBar(canvasGo.transform);
-        BuildBottomDock(canvasGo.transform);
+        // Live HUD Container
+        GameObject liveGo = CreateRect("LiveHUD", canvasGo.transform, Vector2.zero, Vector2.one,
+            new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+        liveHudGroup = liveGo.AddComponent<CanvasGroup>();
+
+        BuildReticle(liveGo.transform);
+        BuildTopBar(liveGo.transform);
+        BuildToast(liveGo.transform);
+        BuildBottomDock(liveGo.transform);
+
+        // Overlays
         BuildPreviewOverlay(canvasGo.transform);
+        BuildCacheConfirmOverlay(canvasGo.transform);
+
+        GameObject flashGo = CreateRect("FlashOverlay", canvasGo.transform, Vector2.zero, Vector2.one,
+            new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+        flashOverlayImg = flashGo.AddComponent<Image>();
+        flashOverlayImg.color = Color.clear;
+        flashOverlayImg.raycastTarget = false;
+        flashGo.SetActive(false);
     }
 
     private void BuildReticle(Transform parent)
     {
         GameObject retGo = CreateRect("ARReticle", parent, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-            new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(500f, 670f));
+            new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(260f, 348f));
         reticleImg = retGo.AddComponent<RawImage>();
         reticleImg.raycastTarget = false;
     }
 
     private void BuildTopBar(Transform parent)
     {
-        GameObject topBar = CreateRect("TopBar", parent, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f),
-            new Vector2(0f, -44f), new Vector2(-48f, 96f));
+        GameObject topBar = CreateRect("TopBar", parent, new Vector2(0f, 1f), new Vector2(1f, 1f),
+            new Vector2(0.5f, 1f), new Vector2(0f, -32f), new Vector2(-48f, 96f));
 
         // Left: Language Pill (Flag + Code)
-        GameObject langGo = CreateRawPill("LanguagePill", topBar.transform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
-            new Vector2(0f, 0.5f), Vector2.zero, new Vector2(180f, 84f), () => hud.TriggerLanguageButton(), out langBgImg);
+        langPillGo = CreateSlicedPill("LanguagePill", topBar.transform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
+            new Vector2(0f, 0.5f), Vector2.zero, new Vector2(180f, 84f), () => hud.TriggerLanguageButton(), out langPillBg);
 
-        GameObject flagGo = CreateRect("FlagIcon", langGo.transform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
-            new Vector2(0f, 0.5f), new Vector2(22f, 0f), new Vector2(64f, 42f));
+        GameObject flagGo = CreateRect("FlagIcon", langPillGo.transform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
+            new Vector2(0f, 0.5f), new Vector2(22f, 0f), new Vector2(66f, 44f));
         langFlagImg = flagGo.AddComponent<RawImage>();
         langFlagImg.raycastTarget = false;
 
-        langLabel = CreateLabel("LangLabel", langGo.transform, "ID", 32f, FontStyles.Bold, Ivory);
-        RectTransform langLblRt = langLabel.GetComponent<RectTransform>();
-        langLblRt.offsetMin = new Vector2(78f, 0f);
+        langLabel = CreateLabel("LangLabel", langPillGo.transform, "ID", 32f, FontStyles.Bold, Ivory);
+        RectTransform lblRt = langLabel.GetComponent<RectTransform>();
+        lblRt.offsetMin = new Vector2(80f, 0f);
 
-        // Center: Download Badge
-        dlBtnGo = CreateRawPill("DownloadButton", topBar.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-            new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(84f, 84f), () =>
-            {
-                if (StartupAssetDownloader.Instance != null)
-                    StartupAssetDownloader.Instance.OpenPrompt();
-            }, out dlBgImg);
-        CreateLabel("DlLbl", dlBtnGo.transform, "DL", 26f, FontStyles.Bold, Gold);
+        // Top-Right: Download Button (always visible when not recording)
+        dlBtnGo = CreateRect("DownloadButton", topBar.transform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f),
+            new Vector2(1f, 0.5f), Vector2.zero, new Vector2(88f, 88f));
+        dlBtnImg = dlBtnGo.AddComponent<RawImage>();
+        Button dlBtn = dlBtnGo.AddComponent<Button>();
+        ApplyTapFeedback(dlBtn);
+        dlBtn.onClick.AddListener(() =>
+        {
+            if (ARAudioManager.Instance != null) ARAudioManager.Instance.PlayButtonClick();
+            if (StartupAssetDownloader.Instance != null) StartupAssetDownloader.Instance.OpenPrompt();
+        });
 
-        // Right: Cache Button (no emoji)
-        cacheBtnGo = CreateRawPill("CacheButton", topBar.transform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f),
-            new Vector2(1f, 0.5f), Vector2.zero, new Vector2(190f, 84f), () => hud.ClearModelCacheAndReload(), out cacheBgImg);
+        // Optional Camera Switch Button (to the left of Download when enabled on mobile)
+        camSwitchGo = CreateRect("CameraSwitchButton", topBar.transform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f),
+            new Vector2(1f, 0.5f), new Vector2(-104f, 0f), new Vector2(84f, 84f));
+        camSwitchImg = camSwitchGo.AddComponent<RawImage>();
+        Button camBtn = camSwitchGo.AddComponent<Button>();
+        ApplyTapFeedback(camBtn);
+        camBtn.onClick.AddListener(() => hud.SwitchCameraFacing());
+    }
 
-        GameObject iconGo = CreateRect("RefreshIcon", cacheBtnGo.transform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
-            new Vector2(0f, 0.5f), new Vector2(22f, 0f), new Vector2(34f, 34f));
-        cacheIconImg = iconGo.AddComponent<RawImage>();
-        cacheIconImg.raycastTarget = false;
-
-        TMP_Text cacheLbl = CreateLabel("CacheLabel", cacheBtnGo.transform, "Cache", 28f, FontStyles.Bold, Ivory);
-        RectTransform cacheLblRt = cacheLbl.GetComponent<RectTransform>();
-        cacheLblRt.offsetMin = new Vector2(44f, 0f);
+    private void BuildToast(Transform parent)
+    {
+        toastGo = CreateSlicedPill("ToastBanner", parent, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+            new Vector2(0.5f, 1f), new Vector2(0f, -142f), new Vector2(460f, 62f), null, out toastBg);
+        toastText = CreateLabel("ToastText", toastGo.transform, "", 24f, FontStyles.Bold, SoftGold);
+        toastGo.SetActive(false);
     }
 
     private void BuildBottomDock(Transform parent)
     {
         GameObject dock = CreateRect("BottomDock", parent, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-            new Vector2(0.5f, 0f), new Vector2(0f, 36f), new Vector2(820f, 380f));
+            new Vector2(0.5f, 0f), new Vector2(0f, 20f), new Vector2(510f, 320f));
 
         // Guidance Banner
-        GameObject bannerGo = CreateRawPill("GuidanceBanner", dock.transform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-            new Vector2(0.5f, 1f), new Vector2(0f, 0f), new Vector2(640f, 76f), null, out bannerBgImg);
+        bannerGo = CreateSlicedPill("GuidanceBanner", dock.transform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+            new Vector2(0.5f, 1f), new Vector2(0f, 0f), new Vector2(490f, 64f), null, out bannerBg);
         bannerGroup = bannerGo.AddComponent<CanvasGroup>();
-        bannerText = CreateLabel("BannerText", bannerGo.transform, "Arahkan kamera ke kartu Wayang", 26f, FontStyles.Normal, Ivory);
+        bannerText = CreateLabel("BannerText", bannerGo.transform, "Arahkan kamera ke kartu Wayang", 22f, FontStyles.Normal, HintIvory);
 
-        // Shutter Button (matches 58f * scale on 540p)
-        GameObject shutterGo = CreateRect("ShutterButton", dock.transform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+        // Shutter Button (outer ring + inner white/red fading core)
+        shutterGo = CreateRect("ShutterButton", dock.transform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
             new Vector2(0.5f, 0f), new Vector2(0f, 92f), new Vector2(138f, 138f));
         shutterImg = shutterGo.AddComponent<RawImage>();
+        GameObject coreGo = CreateRect("ShutterCore", shutterGo.transform, new Vector2(0.5f, 0.5f),
+            new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(114f, 114f));
+        shutterCoreImg = coreGo.AddComponent<Image>();
+        shutterCoreImg.sprite = MakeCircleSprite(96);
+        shutterCoreImg.raycastTarget = false;
         Button shutterBtn = shutterGo.AddComponent<Button>();
+        ApplyTapFeedback(shutterBtn);
         shutterBtn.onClick.AddListener(() =>
         {
-            if (hud.CurrentCaptureMode == ARGuidanceHUD.CaptureMode.Photo)
-                hud.CapturePhoto();
-            else
-                hud.ToggleVideoRecording();
+            if (hud.CurrentCaptureMode == ARGuidanceHUD.CaptureMode.Photo) hud.CapturePhoto();
+            else hud.ToggleVideoRecording();
         });
 
-        // Recording Duration Pill (above shutter, duration only)
-        recDurationGo = CreateRawPill("RecordingDuration", dock.transform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-            new Vector2(0.5f, 0f), new Vector2(0f, 246f), new Vector2(150f, 58f), null, out recDurBgImg);
+        // Recording Duration Pill (only MM:SS above shutter)
+        recDurationGo = CreateSlicedPill("RecordingDuration", dock.transform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+            new Vector2(0.5f, 0f), new Vector2(0f, 246f), new Vector2(150f, 58f), null, out recDurBg);
         recDurationText = CreateLabel("DurationText", recDurationGo.transform, "00:00", 28f, FontStyles.Bold, Color.white);
         recDurationGo.SetActive(false);
 
         // Mode Pill [ Foto | Video ]
-        modePillGo = CreateRawPill("ModePill", dock.transform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-            new Vector2(0.5f, 0f), new Vector2(0f, 8f), new Vector2(290f, 68f), null, out modePillBgImg);
+        modePillGo = CreateSlicedPill("ModePill", dock.transform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+            new Vector2(0.5f, 0f), new Vector2(0f, 8f), new Vector2(290f, 68f), null, out modePillBg);
         HorizontalLayoutGroup hlg = modePillGo.AddComponent<HorizontalLayoutGroup>();
         hlg.padding = new RectOffset(6, 6, 6, 6);
         hlg.spacing = 4f;
@@ -298,53 +557,179 @@ public class ARGuidanceHUD_UGUI : MonoBehaviour
         hlg.childForceExpandWidth = true;
         hlg.childForceExpandHeight = true;
 
-        GameObject fotoGo = CreateRawPill("FotoTab", modePillGo.transform, Vector2.zero, Vector2.one,
-            new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero, () => hud.SetCaptureMode(ARGuidanceHUD.CaptureMode.Photo), out fotoTabBgImg);
+        // Sliding active pill indicator behind tabs
+        GameObject sliderGo = CreateSlicedPill("ActiveSlider", modePillGo.transform, new Vector2(0.02f, 0.09f),
+            new Vector2(0.50f, 0.91f), new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero, null, out modeSliderImg);
+        LayoutElement le = sliderGo.AddComponent<LayoutElement>();
+        le.ignoreLayout = true;
+        modeSliderImg.raycastTarget = false;
+        modeSliderRt = sliderGo.GetComponent<RectTransform>();
+
+        GameObject fotoGo = CreateSlicedPill("FotoTab", modePillGo.transform, Vector2.zero, Vector2.one,
+            new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero, () => hud.SetCaptureMode(ARGuidanceHUD.CaptureMode.Photo), out fotoTabBg);
+        fotoTabBg.color = Color.clear;
         fotoTabText = CreateLabel("FotoText", fotoGo.transform, "Foto", 26f, FontStyles.Bold, Color.white);
 
-        GameObject videoGo = CreateRawPill("VideoTab", modePillGo.transform, Vector2.zero, Vector2.one,
-            new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero, () => hud.SetCaptureMode(ARGuidanceHUD.CaptureMode.Video), out videoTabBgImg);
-        videoTabText = CreateLabel("VideoText", videoGo.transform, "Video", 26f, FontStyles.Bold, new Color(0.78f, 0.74f, 0.68f, 1f));
+        GameObject videoGo = CreateSlicedPill("VideoTab", modePillGo.transform, Vector2.zero, Vector2.one,
+            new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero, () => hud.SetCaptureMode(ARGuidanceHUD.CaptureMode.Video), out videoTabBg);
+        videoTabBg.color = Color.clear;
+        videoTabText = CreateLabel("VideoText", videoGo.transform, "Video", 26f, FontStyles.Bold, Ivory);
     }
 
     private void BuildPreviewOverlay(Transform parent)
     {
         previewOverlayGo = CreateRect("PreviewOverlay", parent, Vector2.zero, Vector2.one,
             new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
-        Image bg = previewOverlayGo.AddComponent<Image>();
-        bg.color = new Color(0.05f, 0.04f, 0.03f, 0.94f);
+        Image dim = previewOverlayGo.AddComponent<Image>();
+        dim.color = new Color(0.03f, 0.02f, 0.02f, 0.80f);
 
-        previewTitleText = CreateLabel("PreviewTitle", previewOverlayGo.transform, "Pratinjau Foto", 36f, FontStyles.Bold, Gold);
+        GameObject card = CreateSlicedPill("PreviewCard", previewOverlayGo.transform, new Vector2(0.5f, 0.5f),
+            new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(500f, 760f), null, out previewCardBg);
+
+        GameObject shotContainer = CreateRect("ShotContainer", card.transform, Vector2.zero, Vector2.one,
+            new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+        RectTransform scRt = shotContainer.GetComponent<RectTransform>();
+        scRt.offsetMin = new Vector2(24f, 185f);
+        scRt.offsetMax = new Vector2(-24f, -24f);
+
+        GameObject shotGo = CreateRect("PreviewShot", shotContainer.transform, Vector2.zero, Vector2.one,
+            new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+        previewShotImg = shotGo.AddComponent<RawImage>();
+        AspectRatioFitter arf = shotGo.AddComponent<AspectRatioFitter>();
+        arf.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
+
+        previewInfoText = CreateLabel("VideoInfo", card.transform, "", 38f, FontStyles.Bold, SoftGold);
+        RectTransform infoRt = previewInfoText.GetComponent<RectTransform>();
+        infoRt.anchorMin = new Vector2(0.5f, 0.5f);
+        infoRt.anchorMax = new Vector2(0.5f, 0.5f);
+        infoRt.anchoredPosition = new Vector2(0f, 100f);
+        infoRt.sizeDelta = new Vector2(700f, 120f);
+
+        previewTitleText = CreateLabel("PromptTitle", card.transform, "", 28f, FontStyles.Bold, SoftGold);
         RectTransform titleRt = previewTitleText.GetComponent<RectTransform>();
-        titleRt.anchorMin = new Vector2(0f, 1f);
-        titleRt.anchorMax = new Vector2(1f, 1f);
-        titleRt.pivot = new Vector2(0.5f, 1f);
-        titleRt.anchoredPosition = new Vector2(0f, -80f);
-        titleRt.sizeDelta = new Vector2(0f, 80f);
+        titleRt.anchorMin = new Vector2(0.5f, 0f);
+        titleRt.anchorMax = new Vector2(0.5f, 0f);
+        titleRt.anchoredPosition = new Vector2(0f, 128f);
+        titleRt.sizeDelta = new Vector2(460f, 54f);
 
-        GameObject imgGo = CreateRect("PreviewImage", previewOverlayGo.transform, new Vector2(0.5f, 0.5f),
-            new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 30f), new Vector2(880f, 1180f));
-        previewImg = imgGo.AddComponent<RawImage>();
-
-        GameObject saveGo = CreateRawPill("SavePreviewBtn", previewOverlayGo.transform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-            new Vector2(0.5f, 0f), new Vector2(180f, 110f), new Vector2(300f, 96f), () =>
+        GameObject discGo = CreateSlicedPill("DiscardBtn", card.transform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+            new Vector2(0.5f, 0f), new Vector2(-115f, 32f), new Vector2(210f, 72f), () =>
             {
-                if (ARGuidanceHUD.IsScreenshotPreviewActive) hud.ConfirmSavePendingScreenshot();
-                else hud.ConfirmSavePendingVideo();
-            }, out RawImage saveBg);
-        saveBg.color = new Color(0.82f, 0.36f, 0.14f, 1f);
-        CreateLabel("SaveLbl", saveGo.transform, "Simpan", 30f, FontStyles.Bold, Color.white);
-
-        GameObject discGo = CreateRawPill("DiscardPreviewBtn", previewOverlayGo.transform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-            new Vector2(0.5f, 0f), new Vector2(-180f, 110f), new Vector2(300f, 96f), () =>
-            {
+                if (ARAudioManager.Instance != null) ARAudioManager.Instance.PlayButtonClick();
                 if (ARGuidanceHUD.IsScreenshotPreviewActive) hud.DiscardPendingScreenshot();
                 else hud.DiscardPendingVideo();
-            }, out RawImage discBg);
-        discBg.color = new Color(0.15f, 0.12f, 0.10f, 1f);
-        CreateLabel("DiscardLbl", discGo.transform, "Buang", 30f, FontStyles.Bold, Ivory);
+            }, out previewDiscardBg);
+        previewDiscardText = CreateLabel("DiscardLbl", discGo.transform, "Batal", 26f, FontStyles.Bold, Ivory);
+
+        GameObject saveGo = CreateSlicedPill("SaveBtn", card.transform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+            new Vector2(0.5f, 0f), new Vector2(115f, 32f), new Vector2(210f, 72f), () =>
+            {
+                if (ARAudioManager.Instance != null) ARAudioManager.Instance.PlayButtonClick();
+                if (ARGuidanceHUD.IsScreenshotPreviewActive) hud.ConfirmSavePendingScreenshot();
+                else hud.ConfirmSavePendingVideo();
+            }, out previewSaveBg);
+        previewSaveText = CreateLabel("SaveLbl", saveGo.transform, "Simpan", 26f, FontStyles.Bold, Color.white);
 
         previewOverlayGo.SetActive(false);
+    }
+
+    private void BuildCacheConfirmOverlay(Transform parent)
+    {
+        cacheConfirmGo = CreateRect("CacheConfirmOverlay", parent, Vector2.zero, Vector2.one,
+            new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+        Image dim = cacheConfirmGo.AddComponent<Image>();
+        dim.color = new Color(0.03f, 0.02f, 0.02f, 0.72f);
+
+        GameObject card = CreateSlicedPill("CacheCard", cacheConfirmGo.transform, new Vector2(0.5f, 0.5f),
+            new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(500f, 290f), null, out cacheCardBg);
+
+        cacheTitleText = CreateLabel("CacheTitle", card.transform, "Hapus Cache Model?", 30f, FontStyles.Bold, Gold);
+        RectTransform tRt = cacheTitleText.GetComponent<RectTransform>();
+        tRt.anchorMin = new Vector2(0.5f, 1f);
+        tRt.anchorMax = new Vector2(0.5f, 1f);
+        tRt.anchoredPosition = new Vector2(0f, -50f);
+        tRt.sizeDelta = new Vector2(460f, 54f);
+
+        cacheBodyText = CreateLabel("CacheBody", card.transform, "Model 3D akan diunduh ulang.", 24f, FontStyles.Normal, SoftGold);
+        RectTransform bRt = cacheBodyText.GetComponent<RectTransform>();
+        bRt.anchorMin = new Vector2(0.5f, 1f);
+        bRt.anchorMax = new Vector2(0.5f, 1f);
+        bRt.anchoredPosition = new Vector2(0f, -114f);
+        bRt.sizeDelta = new Vector2(460f, 60f);
+
+        GameObject cancelGo = CreateSlicedPill("CancelCacheBtn", card.transform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+            new Vector2(0.5f, 0f), new Vector2(-115f, 32f), new Vector2(210f, 72f), () =>
+            {
+                if (ARAudioManager.Instance != null) ARAudioManager.Instance.PlayButtonClick();
+                hud.CloseCacheConfirm();
+            }, out cacheCancelBg);
+        cacheCancelText = CreateLabel("CancelLbl", cancelGo.transform, "Batal", 26f, FontStyles.Bold, Color.white);
+
+        GameObject confirmGo = CreateSlicedPill("ConfirmCacheBtn", card.transform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+            new Vector2(0.5f, 0f), new Vector2(115f, 32f), new Vector2(210f, 72f), () =>
+            {
+                hud.ConfirmClearCache();
+            }, out cacheConfirmBg);
+        cacheConfirmText = CreateLabel("ConfirmLbl", confirmGo.transform, "Hapus", 26f, FontStyles.Bold, Color.white);
+
+        cacheConfirmGo.SetActive(false);
+    }
+
+    private static Texture2D cachedRingTex;
+    private static Sprite cachedCircleSprite;
+
+    private static Texture2D MakeShutterRingTex(int size)
+    {
+        if (cachedRingTex != null) return cachedRingTex;
+        var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+        tex.filterMode = FilterMode.Bilinear;
+        var pix = new Color[size * size];
+        float c = (size - 1) * 0.5f;
+        float outerR = size * 0.48f;
+        float innerR = size * 0.44f;
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                float d = Mathf.Sqrt((x - c) * (x - c) + (y - c) * (y - c));
+                float a = Mathf.Clamp01(outerR - d + 0.65f) * Mathf.Clamp01(d - innerR + 0.65f);
+                pix[y * size + x] = new Color(1f, 1f, 1f, a);
+            }
+        }
+        tex.SetPixels(pix);
+        tex.Apply();
+        cachedRingTex = tex;
+        return cachedRingTex;
+    }
+
+    private static Sprite MakeCircleSprite(int size)
+    {
+        if (cachedCircleSprite != null) return cachedCircleSprite;
+        var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+        tex.filterMode = FilterMode.Bilinear;
+        var pix = new Color[size * size];
+        float c = (size - 1) * 0.5f;
+        float r = size * 0.48f;
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                float d = Mathf.Sqrt((x - c) * (x - c) + (y - c) * (y - c));
+                pix[y * size + x] = new Color(1f, 1f, 1f, Mathf.Clamp01(r - d + 0.65f));
+            }
+        }
+        tex.SetPixels(pix);
+        tex.Apply();
+        cachedCircleSprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
+        return cachedCircleSprite;
+    }
+
+    private static Sprite ToSlicedSprite(Texture2D tex, int border)
+    {
+        if (tex == null) return null;
+        int b = Mathf.Min(border, Mathf.Min(tex.width, tex.height) / 2 - 1);
+        return Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f),
+            100f, 0, SpriteMeshType.FullRect, new Vector4(b, b, b, b));
     }
 
     private static GameObject CreateRect(string name, Transform parent, Vector2 anchorMin, Vector2 anchorMax,
@@ -361,14 +746,29 @@ public class ARGuidanceHUD_UGUI : MonoBehaviour
         return go;
     }
 
-    private static GameObject CreateRawPill(string name, Transform parent, Vector2 anchorMin, Vector2 anchorMax,
-        Vector2 pivot, Vector2 pos, Vector2 size, UnityEngine.Events.UnityAction onClick, out RawImage rawImg)
+    private static void ApplyTapFeedback(Button btn)
+    {
+        if (btn == null) return;
+        ColorBlock cb = btn.colors;
+        cb.pressedColor = new Color(0.78f, 0.78f, 0.78f, 1f);
+        cb.fadeDuration = 0.08f;
+        btn.colors = cb;
+    }
+
+    private static GameObject CreateSlicedPill(string name, Transform parent, Vector2 anchorMin, Vector2 anchorMax,
+        Vector2 pivot, Vector2 pos, Vector2 size, UnityEngine.Events.UnityAction onClick, out Image imgOut)
     {
         GameObject go = CreateRect(name, parent, anchorMin, anchorMax, pivot, pos, size);
-        rawImg = go.AddComponent<RawImage>();
+        imgOut = go.AddComponent<Image>();
+        imgOut.type = Image.Type.Sliced;
+        imgOut.pixelsPerUnitMultiplier = 0.5f;
         if (onClick != null)
         {
             Button btn = go.AddComponent<Button>();
+            ColorBlock cb = btn.colors;
+            cb.pressedColor = new Color(0.78f, 0.78f, 0.78f, 1f);
+            cb.fadeDuration = 0.08f;
+            btn.colors = cb;
             btn.onClick.AddListener(onClick);
         }
         return go;
