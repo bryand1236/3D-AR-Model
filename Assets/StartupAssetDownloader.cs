@@ -82,6 +82,8 @@ public class StartupAssetDownloader : MonoBehaviour
     }
 
     [Header("Settings")]
+    public bool UseUGUI = true;
+    public float OverallProgress => overallProgress;
     public bool promptOnStartupIfMissing = true;
     public string overrideBaseUrl = "https://bryand1236.github.io/Wayang-Models/models/";
 
@@ -751,6 +753,15 @@ public class StartupAssetDownloader : MonoBehaviour
 
     void OnGUI()
     {
+        if (UseUGUI)
+        {
+            if (GetComponent<StartupAssetDownloader_UGUI>() == null)
+            {
+                gameObject.AddComponent<StartupAssetDownloader_UGUI>();
+            }
+            return;
+        }
+
         if (currentState == DialogState.Closed)
         {
             return;
