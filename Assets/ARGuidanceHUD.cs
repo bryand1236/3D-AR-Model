@@ -672,19 +672,19 @@ public class ARGuidanceHUD : MonoBehaviour
         }
 #endif
 
-        string hintKey = (hasTrackedCard ? currentTrackedName : "__HINT__") + "_" + LanguageSwitcher.GlobalLanguageIndex;
+        string hintKey = (hasTrackedCard ? "__TRACKED__" : "__HINT__") + "_" + LanguageSwitcher.GlobalLanguageIndex;
         if (!string.Equals(hintKey, lastHintStateKey))
         {
             lastHintStateKey = hintKey;
-            hintVisibleTimer = 3.5f;
+            hintVisibleTimer = hasTrackedCard ? 0f : 3.5f;
         }
         if (hintVisibleTimer > 0f)
         {
             hintVisibleTimer -= Time.deltaTime;
         }
 
-        targetHintAlpha = (hintVisibleTimer > 0f && !isRecordingVideo) ? 1f : 0f;
-        hintAlpha = Mathf.MoveTowards(hintAlpha, targetHintAlpha, Time.deltaTime * 2.5f);
+        targetHintAlpha = (!hasTrackedCard && hintVisibleTimer > 0f && !isRecordingVideo) ? 1f : 0f;
+        hintAlpha = Mathf.MoveTowards(hintAlpha, targetHintAlpha, Time.deltaTime * 3.5f);
 
         float targetReticleAlpha = (!showCenterReticle || (hideReticleWhenTracked && hasTrackedCard)) ? 0f : 0.9f;
         reticleAlpha = Mathf.MoveTowards(reticleAlpha, targetReticleAlpha, Time.deltaTime * 4.0f);
@@ -947,43 +947,46 @@ public class ARGuidanceHUD : MonoBehaviour
         float bannerHeight = (isCardTracked ? 38f : 40f) * scale;
         float bannerX = (Screen.width - bannerWidth) * 0.5f;
 
-        // 5. Capture Mode Switcher ([ Photo | Video ]) & Shutter Button anchored at the bottom
-        float modeBarHeight = showSnapshotButton ? Mathf.Max(36f * scale, 38f) : 0f;
-        float modeBarGap = showSnapshotButton ? (8f * scale) : 0f;
+        // 5. Capture Mode Switcher ([ Photo | Video ]) & Shutter Button anchored at the bottom-center
+        float modeBarHeight = showSnapshotButton ? Mathf.Max(26f * scale, 28f) : 0f;
+        float modeBarGap = showSnapshotButton ? (4f * scale) : 0f;
         float shutterSize = Mathf.Max(58f * scale, 60f);
         float shutterX = (Screen.width - shutterSize) * 0.5f;
         float modeBarY = Screen.height - modeBarHeight - bottomMarginSafe;
         float shutterY = showSnapshotButton ? (modeBarY - shutterSize - modeBarGap) : (Screen.height - bottomMarginSafe);
         Rect shutterRect = new Rect(shutterX, shutterY, shutterSize, shutterSize);
 
-        // Title / Guidance Banner floats above the shutter button and fades out after a few seconds
-        float bannerY = shutterY - bannerHeight - (10f * scale);
+        // Guidance Banner floats above the shutter button (clamped for landscape safety)
+        float bannerY = Mathf.Max(topBarY + topBarHeight + (6f * scale), shutterY - bannerHeight - (8f * scale));
 
         // 5b. Centered Rectangular AR Reticle matching Wayang card aspect ratio (3:4 portrait)
         if (showCenterReticle && reticleAlpha > 0.01f && reticleTex != null && Event.current.type == EventType.Repaint)
         {
             const float cardAspect = 1.34f; // Wayang card height / width
             float halfCenterY = Screen.height * 0.5f;
-            float topClearance = (halfCenterY - (topBarY + topBarHeight) - (12f * scale)) * 2f;
-            float bottomClearance = (shutterY - halfCenterY - (12f * scale)) * 2f;
-            float maxClearHeight = Mathf.Max(120f, Mathf.Min(topClearance, bottomClearance));
-            float maxClearWidth = Mathf.Max(90f, Screen.width - leftMargin - rightMargin - (24f * scale));
+            float topClearance = (halfCenterY - (topBarY + topBarHeight) - (10f * scale)) * 2f;
+            float bottomClearance = (shutterY - halfCenterY - (10f * scale)) * 2f;
+            float maxClearHeight = Mathf.Min(topClearance, bottomClearance);
+            float maxClearWidth = Mathf.Max(60f, Screen.width - leftMargin - rightMargin - (24f * scale));
 
-            float desiredWidth = Mathf.Min(Screen.width, Screen.height) * 0.46f;
-            float reticleWidth = Mathf.Clamp(desiredWidth, 90f, Mathf.Min(maxClearWidth, maxClearHeight / cardAspect));
-            float reticleHeight = reticleWidth * cardAspect;
+            if (maxClearHeight >= 60f)
+            {
+                float desiredWidth = Mathf.Min(Screen.width, Screen.height) * 0.46f;
+                float reticleWidth = Mathf.Clamp(desiredWidth, 50f, Mathf.Min(maxClearWidth, maxClearHeight / cardAspect));
+                float reticleHeight = reticleWidth * cardAspect;
 
-            Rect reticleRect = new Rect(
-                (Screen.width - reticleWidth) * 0.5f,
-                halfCenterY - (reticleHeight * 0.5f),
-                reticleWidth,
-                reticleHeight
-            );
+                Rect reticleRect = new Rect(
+                    (Screen.width - reticleWidth) * 0.5f,
+                    halfCenterY - (reticleHeight * 0.5f),
+                    reticleWidth,
+                    reticleHeight
+                );
 
-            Color prevColor = GUI.color;
-            GUI.color = new Color(1f, 1f, 1f, reticleAlpha);
-            GUI.DrawTexture(reticleRect, reticleTex, ScaleMode.StretchToFill);
-            GUI.color = prevColor;
+                Color prevColor = GUI.color;
+                GUI.color = new Color(1f, 1f, 1f, reticleAlpha);
+                GUI.DrawTexture(reticleRect, reticleTex, ScaleMode.StretchToFill);
+                GUI.color = prevColor;
+            }
         }
 
         if (showSnapshotButton)
@@ -1011,14 +1014,14 @@ public class ARGuidanceHUD : MonoBehaviour
             // Swipeable / Tappable [ Photo | Video ] Mode Pill
             if (!isRecordingVideo)
             {
-                float pillW = 156f * scale;
+                float pillW = 132f * scale;
                 float pillX = (Screen.width - pillW) * 0.5f;
                 Rect modePillRect = new Rect(pillX, modeBarY, pillW, modeBarHeight);
                 GUI.Box(modePillRect, GUIContent.none, modePillBgStyle);
 
                 string photoLabel = LanguageSwitcher.GlobalLanguageIndex == 1 ? "Photo" : "Foto";
                 string videoLabel = "Video";
-                float pad = 4f * scale;
+                float pad = 3f * scale;
                 float halfW = (pillW - pad * 2f) * 0.5f;
 
                 Rect photoRect = new Rect(pillX + pad, modeBarY + pad, halfW, modeBarHeight - pad * 2f);
@@ -1035,8 +1038,8 @@ public class ARGuidanceHUD : MonoBehaviour
             }
         }
 
-        // 6. Floating Name Plate & Guidance Pill (Rendered below the shutter button)
-        if (showTrackingHint && hintAlpha > 0.01f)
+        // 6. Floating Guidance Pill (Only shown when no card is tracked; hidden during scan)
+        if (showTrackingHint && !isCardTracked && hintAlpha > 0.01f)
         {
             Color oldColor = GUI.color;
             GUI.color = new Color(1f, 1f, 1f, hintAlpha);
