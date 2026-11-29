@@ -27,6 +27,10 @@ public class ARGuidanceHUD : MonoBehaviour
 
     public bool IsRecordingVideo => isRecordingVideo;
     public bool HideUIForCapture => hideUIForCapture;
+    public bool IsSettingsOpen => isSettingsOpen;
+    public bool HideExtraCardUI => hideExtraCardUI;
+    public bool IsPairInteracting => isPairInteracting;
+    public float PairInteractionHudDim => isPairInteracting ? 0.35f : 1.0f;
     public bool IsCacheConfirmOpen => isCacheConfirmOpen;
     public CaptureMode CurrentCaptureMode => currentCaptureMode;
     public float VideoRecordStartTime => videoRecordStartTime;
@@ -138,6 +142,9 @@ public class ARGuidanceHUD : MonoBehaviour
     // Video Recording state
     private bool isRecordingVideo = false;
     private bool isCacheConfirmOpen = false;
+    private bool isSettingsOpen = false;
+    private bool hideExtraCardUI = false;
+    private bool isPairInteracting = false;
     private float videoRecordStartTime = 0f;
     private float videoRecordedDuration = 0f;
     private bool isVideoPreviewActive = false;
@@ -316,7 +323,7 @@ public class ARGuidanceHUD : MonoBehaviour
         if (tombolPressedTex == null) tombolPressedTex = MakeTex(1, 1, new Color(0.35f, 0.05f, 0.08f, 1f));
         if (bannerPlaqueTex == null) bannerPlaqueTex = tombolBgTex;
 
-        reticleTex = MakeReticleTex(120, 160);
+        reticleTex = MakeReticleTex(240, 320);
         videoRecIconTex = MakeVideoShutterTex(96, isRecordingIcon: false);
         videoStopIconTex = MakeVideoShutterTex(96, isRecordingIcon: true);
         modePillBgTex = MakePillTex(96, 36, 17, new Color(0.10f, 0.06f, 0.04f, 0.90f), new Color(0.85f, 0.68f, 0.35f, 0.55f), 2);
@@ -412,61 +419,74 @@ public class ARGuidanceHUD : MonoBehaviour
         tex.wrapMode = TextureWrapMode.Clamp;
 
         var pix = new Color[width * height];
-        Color gold = new Color(1.0f, 0.78f, 0.28f, 1.0f);
-        Color subtleLine = new Color(1.0f, 0.85f, 0.45f, 0.28f);
-        Color shadow = new Color(0.05f, 0.03f, 0.01f, 0.55f);
+        Color gold = new Color(0.95f, 0.78f, 0.32f, 0.58f);
+        Color diamondGold = new Color(0.95f, 0.78f, 0.32f, 0.48f);
 
-        int pad = 2;
-        int minX = pad;
-        int maxX = width - 1 - pad;
-        int minY = pad;
-        int maxY = height - 1 - pad;
-        int bracketLen = Mathf.RoundToInt(Mathf.Min(width, height) * 0.22f);
-        int thickness = 3;
+        float pad = 4f;
+        float minX = pad;
+        float maxX = width - 1f - pad;
+        float minY = pad;
+        float maxY = height - 1f - pad;
+        float bracketLen = Mathf.Min(width, height) * 0.16f;
+        float halfThick = 1.6f;
+
+        float cx = (width - 1f) * 0.5f;
+        float cy = (height - 1f) * 0.5f;
+        float diamondR = 8f;
+        float diamondHalfThick = 1.1f;
 
         for (int y = 0; y < height; y++)
         {
             for (int x = 0; x < width; x++)
             {
-                bool inBox = x >= minX && x <= maxX && y >= minY && y <= maxY;
-                if (!inBox)
+                float alpha = 0f;
+                Color col = gold;
+
+                // Distance to 4 corner L-brackets (capsule-like AA segments)
+                float dSeg = 999f;
+                // Top-left (in texture y-up: maxY)
+                dSeg = Mathf.Min(dSeg, DistToSegment(x, y, minX, maxY, minX + bracketLen, maxY));
+                dSeg = Mathf.Min(dSeg, DistToSegment(x, y, minX, maxY, minX, maxY - bracketLen));
+                // Top-right
+                dSeg = Mathf.Min(dSeg, DistToSegment(x, y, maxX, maxY, maxX - bracketLen, maxY));
+                dSeg = Mathf.Min(dSeg, DistToSegment(x, y, maxX, maxY, maxX, maxY - bracketLen));
+                // Bottom-left
+                dSeg = Mathf.Min(dSeg, DistToSegment(x, y, minX, minY, minX + bracketLen, minY));
+                dSeg = Mathf.Min(dSeg, DistToSegment(x, y, minX, minY, minX, minY + bracketLen));
+                // Bottom-right
+                dSeg = Mathf.Min(dSeg, DistToSegment(x, y, maxX, minY, maxX - bracketLen, minY));
+                dSeg = Mathf.Min(dSeg, DistToSegment(x, y, maxX, minY, maxX, minY + bracketLen));
+
+                alpha = Mathf.Clamp01(halfThick - dSeg + 0.65f);
+
+                // Center hollow diamond
+                float md = Mathf.Abs(x - cx) + Mathf.Abs(y - cy);
+                float dDiamond = Mathf.Abs(md - diamondR) * 0.7071f;
+                float diamondAlpha = Mathf.Clamp01(diamondHalfThick - dDiamond + 0.65f);
+                if (diamondAlpha > alpha)
                 {
-                    pix[y * width + x] = Color.clear;
-                    continue;
+                    alpha = diamondAlpha;
+                    col = diamondGold;
                 }
 
-                int dLeft = x - minX;
-                int dRight = maxX - x;
-                int dBottom = y - minY;
-                int dTop = maxY - y;
-                int dEdge = Mathf.Min(Mathf.Min(dLeft, dRight), Mathf.Min(dBottom, dTop));
-
-                bool inCornerX = dLeft < bracketLen || dRight < bracketLen;
-                bool inCornerY = dBottom < bracketLen || dTop < bracketLen;
-                bool isCornerBracket = (dEdge < thickness) && (inCornerX && inCornerY);
-
-                if (isCornerBracket)
-                {
-                    pix[y * width + x] = gold;
-                }
-                else if (dEdge == thickness && inCornerX && inCornerY)
-                {
-                    pix[y * width + x] = shadow;
-                }
-                else if (dEdge == 0)
-                {
-                    pix[y * width + x] = subtleLine;
-                }
-                else
-                {
-                    pix[y * width + x] = Color.clear;
-                }
+                pix[y * width + x] = alpha > 0f ? new Color(col.r, col.g, col.b, col.a * alpha) : Color.clear;
             }
         }
 
         tex.SetPixels(pix);
         tex.Apply(false, true);
         return tex;
+    }
+
+    private static float DistToSegment(float px, float py, float ax, float ay, float bx, float by)
+    {
+        float vx = bx - ax, vy = by - ay;
+        float wx = px - ax, wy = py - ay;
+        float lenSq = vx * vx + vy * vy;
+        float t = lenSq > 0.0001f ? Mathf.Clamp01((wx * vx + wy * vy) / lenSq) : 0f;
+        float dx = px - (ax + t * vx);
+        float dy = py - (ay + t * vy);
+        return Mathf.Sqrt(dx * dx + dy * dy);
     }
 
     private Texture2D MakePillTex(int width, int height, int radius, Color fill, Color border, int borderWidth)
@@ -1331,6 +1351,72 @@ public class ARGuidanceHUD : MonoBehaviour
     public void OpenCacheConfirm()
     {
         isCacheConfirmOpen = true;
+    }
+
+    public void OpenSettings()
+    {
+        isSettingsOpen = true;
+    }
+
+    public void CloseSettings()
+    {
+        isSettingsOpen = false;
+    }
+
+    public void ToggleHideExtraCardUI()
+    {
+        SetHideExtraCardUI(!hideExtraCardUI);
+    }
+
+    public void SetHideExtraCardUI(bool hide)
+    {
+        if (hideExtraCardUI == hide) return;
+        hideExtraCardUI = hide;
+        ApplyHideExtraCardUI();
+    }
+
+    public void SetPairInteracting(bool interacting)
+    {
+        isPairInteracting = interacting;
+    }
+
+    public void ApplyHideExtraCardUI()
+    {
+        var loaders = FindObjectsByType<RemoteModelLoader>(FindObjectsInactive.Include);
+        for (int i = 0; i < loaders.Length; i++)
+        {
+            var loader = loaders[i];
+            if (loader == null) continue;
+            Transform cardTf = loader.transform;
+            for (int c = 0; c < cardTf.childCount; c++)
+            {
+                Transform child = cardTf.GetChild(c);
+                if (child == null) continue;
+                if (loader.LoadedModel != null && child.gameObject == loader.LoadedModel) continue;
+
+                string n = child.name;
+                if (n == "Description" || n == "Frame Description" || n == "NamePlate" || n == "tombol")
+                {
+                    if (!hideExtraCardUI)
+                    {
+                        // Revealing: activate and trigger smooth pop-in reveal
+                        if (!child.gameObject.activeSelf)
+                        {
+                            child.gameObject.SetActive(true);
+                            var reveal = child.GetComponent<SmoothCardReveal>();
+                            if (reveal == null) reveal = child.gameObject.AddComponent<SmoothCardReveal>();
+                            reveal.playChimeOnReveal = false; // Don't spam audio on UI toggle
+                            reveal.TriggerReveal();
+                        }
+                    }
+                    else
+                    {
+                        // Hiding: deactivate
+                        child.gameObject.SetActive(false);
+                    }
+                }
+            }
+        }
     }
 
     public void ClearModelCacheAndReload()

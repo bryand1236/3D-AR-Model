@@ -19102,7 +19102,7 @@ MonoBehaviour:
   AnchorOrigin: {fileID: 0}
   UseFrontFacingCamera: 0
   CameraAttitudeFromGyro: 0
-  MirrorCamera: 1
+  MirrorCamera: 0
   EditorCamera: USB2.0 HD UVC WebCam
 --- !u!81 &1528015897
 AudioListener:

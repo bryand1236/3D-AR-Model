@@ -24,6 +24,9 @@ public class ARGuidanceHUD_UGUI : MonoBehaviour
     private TMP_Text langLabel;
     private GameObject dlBtnGo;
     private RawImage dlBtnImg;
+    private GameObject settingsBtnGo;
+    private RawImage settingsBgImg;
+    private RawImage settingsCogImg;
     private GameObject camSwitchGo;
     private RawImage camSwitchImg;
 
@@ -76,6 +79,20 @@ public class ARGuidanceHUD_UGUI : MonoBehaviour
     private TMP_Text cacheCancelText;
     private Image cacheConfirmBg;
     private TMP_Text cacheConfirmText;
+
+    private GameObject settingsOverlayGo;
+    private Image settingsCardBg;
+    private TMP_Text settingsTitleText;
+    private Image settingsToggleRowBg;
+    private TMP_Text settingsToggleLabel;
+    private TMP_Text settingsToggleSub;
+    private TMP_Text settingsToggleState;
+    private Image settingsLangRowBg;
+    private TMP_Text settingsLangLabel;
+    private TMP_Text settingsLangSub;
+    private TMP_Text settingsLangValue;
+    private Image settingsCloseBg;
+    private TMP_Text settingsCloseText;
 
     // Cached 9-sliced sprites
     private Sprite simplePillSprite;
@@ -142,12 +159,14 @@ public class ARGuidanceHUD_UGUI : MonoBehaviour
         bool showPhotoPrev = ARGuidanceHUD.IsScreenshotPreviewActive && hud.PendingScreenshotTex != null;
         bool showVideoPrev = hud.IsVideoPreviewActive;
         bool showCacheConf = hud.IsCacheConfirmOpen;
+        bool showSettings = hud.IsSettingsOpen;
 
         if (modalActive)
         {
             SetLiveHudVisible(false);
             if (previewOverlayGo != null) previewOverlayGo.SetActive(false);
             if (cacheConfirmGo != null) cacheConfirmGo.SetActive(false);
+            if (settingsOverlayGo != null) settingsOverlayGo.SetActive(false);
             return;
         }
 
@@ -155,6 +174,7 @@ public class ARGuidanceHUD_UGUI : MonoBehaviour
         {
             SetLiveHudVisible(false);
             if (cacheConfirmGo != null) cacheConfirmGo.SetActive(false);
+            if (settingsOverlayGo != null) settingsOverlayGo.SetActive(false);
             UpdatePreviewOverlay(showPhotoPrev);
             return;
         }
@@ -163,12 +183,23 @@ public class ARGuidanceHUD_UGUI : MonoBehaviour
         {
             SetLiveHudVisible(false);
             if (previewOverlayGo != null) previewOverlayGo.SetActive(false);
+            if (settingsOverlayGo != null) settingsOverlayGo.SetActive(false);
             UpdateCacheConfirmOverlay();
+            return;
+        }
+
+        if (showSettings)
+        {
+            SetLiveHudVisible(false);
+            if (previewOverlayGo != null) previewOverlayGo.SetActive(false);
+            if (cacheConfirmGo != null) cacheConfirmGo.SetActive(false);
+            UpdateSettingsOverlay();
             return;
         }
 
         if (previewOverlayGo != null) previewOverlayGo.SetActive(false);
         if (cacheConfirmGo != null) cacheConfirmGo.SetActive(false);
+        if (settingsOverlayGo != null) settingsOverlayGo.SetActive(false);
         SetLiveHudVisible(true);
 
         UpdateLiveHud();
@@ -177,7 +208,8 @@ public class ARGuidanceHUD_UGUI : MonoBehaviour
     private void SetLiveHudVisible(bool visible)
     {
         if (liveHudGroup == null) return;
-        liveHudGroup.alpha = visible ? 1f : 0f;
+        float targetAlpha = visible ? (hud != null ? hud.PairInteractionHudDim : 1f) : 0f;
+        liveHudGroup.alpha = Mathf.MoveTowards(liveHudGroup.alpha, targetAlpha, Time.unscaledDeltaTime * 4f);
         liveHudGroup.blocksRaycasts = visible;
         liveHudGroup.interactable = visible;
     }
@@ -189,6 +221,9 @@ public class ARGuidanceHUD_UGUI : MonoBehaviour
             simplePillSprite = ToSlicedSprite(hud.SimplePillTex, 20);
             if (langPillBg != null) langPillBg.sprite = simplePillSprite;
             if (recDurBg != null) recDurBg.sprite = simplePillSprite;
+            if (settingsToggleRowBg != null) settingsToggleRowBg.sprite = simplePillSprite;
+            if (settingsLangRowBg != null) settingsLangRowBg.sprite = simplePillSprite;
+            if (settingsCloseBg != null) settingsCloseBg.sprite = simplePillSprite;
         }
         if (pillBgSprite == null && hud.PillBgTex != null)
         {
@@ -196,6 +231,7 @@ public class ARGuidanceHUD_UGUI : MonoBehaviour
             if (bannerBg != null) bannerBg.sprite = pillBgSprite;
             if (previewCardBg != null) previewCardBg.sprite = pillBgSprite;
             if (cacheCardBg != null) cacheCardBg.sprite = pillBgSprite;
+            if (settingsCardBg != null) settingsCardBg.sprite = pillBgSprite;
         }
         if (modePillBgSprite == null && hud.ModePillBgTex != null)
         {
@@ -256,6 +292,13 @@ public class ARGuidanceHUD_UGUI : MonoBehaviour
             dlBtnGo.SetActive(!hud.IsRecordingVideo);
             if (dlBtnImg != null && dlBtnImg.texture == null && hud.DownloadIconTex != null)
                 dlBtnImg.texture = hud.DownloadIconTex;
+        }
+
+        if (settingsBtnGo != null)
+        {
+            settingsBtnGo.SetActive(!hud.IsRecordingVideo);
+            if (settingsBgImg != null && settingsBgImg.texture == null && hud.DownloadIconTex != null)
+                settingsBgImg.texture = MakeCircleBtnBgTex(96);
         }
 
         // 3. Toast Banner
@@ -419,6 +462,33 @@ public class ARGuidanceHUD_UGUI : MonoBehaviour
         cacheConfirmText.text = l == 1 ? "Clear" : (l == 2 ? "Busak" : "Hapus");
     }
 
+    private void UpdateSettingsOverlay()
+    {
+        if (settingsOverlayGo == null) return;
+        settingsOverlayGo.SetActive(true);
+
+        int l = LanguageSwitcher.GlobalLanguageIndex;
+        settingsTitleText.text = l == 1 ? "Settings" : (l == 2 ? "Setelan" : "Pengaturan");
+
+        settingsToggleLabel.text = l == 1
+            ? "Hide 3D Objects"
+            : (l == 2 ? "Singidake Objek 3D" : "Sembunyikan Objek 3D");
+        settingsToggleSub.text = l == 1
+            ? "Keep only 3D card & Wayang model"
+            : (l == 2 ? "Sisakake kertu 3D & modhèl Wayang" : "Sisakan kartu 3D & model Wayang saja");
+        bool on = hud.HideExtraCardUI;
+        settingsToggleState.text = on ? "ON" : "OFF";
+        settingsToggleState.color = on ? new Color(0.42f, 0.90f, 0.48f, 1f) : new Color(0.65f, 0.60f, 0.55f, 1f);
+
+        settingsLangLabel.text = l == 1 ? "Language" : (l == 2 ? "Basa" : "Bahasa");
+        settingsLangSub.text = l == 1
+            ? "Tap to switch app language"
+            : (l == 2 ? "Tutul kangge ganti basa" : "Ketuk untuk ganti bahasa");
+        settingsLangValue.text = l == 1 ? "EN" : (l == 2 ? "JV" : "ID");
+
+        settingsCloseText.text = l == 1 ? "Close" : (l == 2 ? "Tutup" : "Tutup");
+    }
+
     private void BuildCanvas()
     {
         GameObject canvasGo = new GameObject("WayangAR_HUD_Canvas");
@@ -448,6 +518,7 @@ public class ARGuidanceHUD_UGUI : MonoBehaviour
         // Overlays
         BuildPreviewOverlay(canvasGo.transform);
         BuildCacheConfirmOverlay(canvasGo.transform);
+        BuildSettingsOverlay(canvasGo.transform);
 
         GameObject flashGo = CreateRect("FlashOverlay", canvasGo.transform, Vector2.zero, Vector2.one,
             new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
@@ -495,9 +566,26 @@ public class ARGuidanceHUD_UGUI : MonoBehaviour
             if (StartupAssetDownloader.Instance != null) StartupAssetDownloader.Instance.OpenPrompt();
         });
 
-        // Optional Camera Switch Button (to the left of Download when enabled on mobile)
+        // Top-Right: Settings Circle Button with Cog Icon (to the left of Download)
+        settingsBtnGo = CreateRect("SettingsButton", topBar.transform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f),
+            new Vector2(1f, 0.5f), new Vector2(-102f, 0f), new Vector2(84f, 84f));
+        settingsBgImg = settingsBtnGo.AddComponent<RawImage>();
+        Button setBtn = settingsBtnGo.AddComponent<Button>();
+        ApplyTapFeedback(setBtn);
+        setBtn.onClick.AddListener(() =>
+        {
+            if (ARAudioManager.Instance != null) ARAudioManager.Instance.PlayButtonClick();
+            hud.OpenSettings();
+        });
+        GameObject cogGo = CreateRect("CogIcon", settingsBtnGo.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+            new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(44f, 44f));
+        settingsCogImg = cogGo.AddComponent<RawImage>();
+        settingsCogImg.texture = MakeCogIconTex(64);
+        settingsCogImg.raycastTarget = false;
+
+        // Optional Camera Switch Button (to the left of Settings when enabled on mobile)
         camSwitchGo = CreateRect("CameraSwitchButton", topBar.transform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f),
-            new Vector2(1f, 0.5f), new Vector2(-104f, 0f), new Vector2(84f, 84f));
+            new Vector2(1f, 0.5f), new Vector2(-200f, 0f), new Vector2(84f, 84f));
         camSwitchImg = camSwitchGo.AddComponent<RawImage>();
         Button camBtn = camSwitchGo.AddComponent<Button>();
         ApplyTapFeedback(camBtn);
@@ -673,6 +761,159 @@ public class ARGuidanceHUD_UGUI : MonoBehaviour
         cacheConfirmText = CreateLabel("ConfirmLbl", confirmGo.transform, "Hapus", 26f, FontStyles.Bold, Color.white);
 
         cacheConfirmGo.SetActive(false);
+    }
+
+    private void BuildSettingsOverlay(Transform parent)
+    {
+        settingsOverlayGo = CreateRect("SettingsOverlay", parent, Vector2.zero, Vector2.one,
+            new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+        Image dim = settingsOverlayGo.AddComponent<Image>();
+        dim.color = new Color(0.03f, 0.02f, 0.02f, 0.72f);
+
+        GameObject card = CreateSlicedPill("SettingsCard", settingsOverlayGo.transform, new Vector2(0.5f, 0.5f),
+            new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(500f, 448f), null, out settingsCardBg);
+
+        settingsTitleText = CreateLabel("SettingsTitle", card.transform, "Pengaturan", 30f, FontStyles.Bold, Gold);
+        RectTransform tRt = settingsTitleText.GetComponent<RectTransform>();
+        tRt.anchorMin = new Vector2(0.5f, 1f);
+        tRt.anchorMax = new Vector2(0.5f, 1f);
+        tRt.anchoredPosition = new Vector2(0f, -44f);
+        tRt.sizeDelta = new Vector2(460f, 50f);
+
+        GameObject rowGo = CreateSlicedPill("MinimalCardRow", card.transform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+            new Vector2(0.5f, 1f), new Vector2(0f, -86f), new Vector2(448f, 106f), () =>
+            {
+                if (ARAudioManager.Instance != null) ARAudioManager.Instance.PlayButtonClick();
+                hud.ToggleHideExtraCardUI();
+            }, out settingsToggleRowBg);
+
+        settingsToggleLabel = CreateLabel("ToggleLbl", rowGo.transform, "Sembunyikan Objek 3D", 23f, FontStyles.Bold, Ivory);
+        settingsToggleLabel.alignment = TextAlignmentOptions.MidlineLeft;
+        RectTransform lRt = settingsToggleLabel.GetComponent<RectTransform>();
+        lRt.anchorMin = new Vector2(0f, 0.5f);
+        lRt.anchorMax = new Vector2(0.76f, 1f);
+        lRt.offsetMin = new Vector2(20f, 2f);
+        lRt.offsetMax = new Vector2(-8f, -10f);
+
+        settingsToggleSub = CreateLabel("ToggleSub", rowGo.transform, "Sisakan kartu 3D & model Wayang saja", 18f, FontStyles.Normal, SoftGold);
+        settingsToggleSub.alignment = TextAlignmentOptions.MidlineLeft;
+        RectTransform sRt = settingsToggleSub.GetComponent<RectTransform>();
+        sRt.anchorMin = new Vector2(0f, 0f);
+        sRt.anchorMax = new Vector2(0.76f, 0.5f);
+        sRt.offsetMin = new Vector2(20f, 10f);
+        sRt.offsetMax = new Vector2(-8f, -2f);
+
+        settingsToggleState = CreateLabel("ToggleState", rowGo.transform, "OFF", 24f, FontStyles.Bold, SoftGold);
+        settingsToggleState.alignment = TextAlignmentOptions.MidlineRight;
+        RectTransform stRt = settingsToggleState.GetComponent<RectTransform>();
+        stRt.anchorMin = new Vector2(0.76f, 0f);
+        stRt.anchorMax = new Vector2(1f, 1f);
+        stRt.offsetMin = new Vector2(0f, 0f);
+        stRt.offsetMax = new Vector2(-20f, 0f);
+
+        // Language Switcher Row below Hide 3D Objects
+        GameObject langRowGo = CreateSlicedPill("SettingsLangRow", card.transform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+            new Vector2(0.5f, 1f), new Vector2(0f, -206f), new Vector2(448f, 100f), () =>
+            {
+                hud.TriggerLanguageButton();
+            }, out settingsLangRowBg);
+
+        settingsLangLabel = CreateLabel("LangRowLbl", langRowGo.transform, "Bahasa", 23f, FontStyles.Bold, Ivory);
+        settingsLangLabel.alignment = TextAlignmentOptions.MidlineLeft;
+        RectTransform llRt = settingsLangLabel.GetComponent<RectTransform>();
+        llRt.anchorMin = new Vector2(0f, 0.5f);
+        llRt.anchorMax = new Vector2(0.76f, 1f);
+        llRt.offsetMin = new Vector2(20f, 2f);
+        llRt.offsetMax = new Vector2(-8f, -10f);
+
+        settingsLangSub = CreateLabel("LangRowSub", langRowGo.transform, "Ketuk untuk ganti bahasa", 18f, FontStyles.Normal, SoftGold);
+        settingsLangSub.alignment = TextAlignmentOptions.MidlineLeft;
+        RectTransform lsRt = settingsLangSub.GetComponent<RectTransform>();
+        lsRt.anchorMin = new Vector2(0f, 0f);
+        lsRt.anchorMax = new Vector2(0.76f, 0.5f);
+        lsRt.offsetMin = new Vector2(20f, 10f);
+        lsRt.offsetMax = new Vector2(-8f, -2f);
+
+        settingsLangValue = CreateLabel("LangRowVal", langRowGo.transform, "ID", 24f, FontStyles.Bold, Gold);
+        settingsLangValue.alignment = TextAlignmentOptions.MidlineRight;
+        RectTransform lvRt = settingsLangValue.GetComponent<RectTransform>();
+        lvRt.anchorMin = new Vector2(0.76f, 0f);
+        lvRt.anchorMax = new Vector2(1f, 1f);
+        lvRt.offsetMin = new Vector2(0f, 0f);
+        lvRt.offsetMax = new Vector2(-20f, 0f);
+
+        GameObject closeGo = CreateSlicedPill("CloseSettingsBtn", card.transform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+            new Vector2(0.5f, 0f), new Vector2(0f, 28f), new Vector2(220f, 70f), () =>
+            {
+                if (ARAudioManager.Instance != null) ARAudioManager.Instance.PlayButtonClick();
+                hud.CloseSettings();
+            }, out settingsCloseBg);
+        settingsCloseText = CreateLabel("CloseLbl", closeGo.transform, "Tutup", 25f, FontStyles.Bold, Ivory);
+
+        settingsOverlayGo.SetActive(false);
+    }
+
+    private static Texture2D cachedCircleBgTex;
+    private static Texture2D cachedCogTex;
+
+    private static Texture2D MakeCircleBtnBgTex(int size)
+    {
+        if (cachedCircleBgTex != null) return cachedCircleBgTex;
+        var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+        tex.filterMode = FilterMode.Bilinear;
+        var pix = new Color[size * size];
+        float c = (size - 1) * 0.5f;
+        float outerR = size * 0.48f;
+        float borderW = 3f;
+        Color fill = new Color(0.16f, 0.10f, 0.06f, 0.92f);
+        Color border = new Color(0.88f, 0.70f, 0.35f, 0.85f);
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                float d = Mathf.Sqrt((x - c) * (x - c) + (y - c) * (y - c));
+                float outerA = Mathf.Clamp01(outerR - d + 0.65f);
+                if (outerA <= 0f) { pix[y * size + x] = Color.clear; continue; }
+                float bBlend = Mathf.Clamp01(d - (outerR - borderW) + 0.5f);
+                Color col = Color.Lerp(fill, border, bBlend);
+                col.a *= outerA;
+                pix[y * size + x] = col;
+            }
+        }
+        tex.SetPixels(pix);
+        tex.Apply();
+        cachedCircleBgTex = tex;
+        return cachedCircleBgTex;
+    }
+
+    private static Texture2D MakeCogIconTex(int size)
+    {
+        if (cachedCogTex != null) return cachedCogTex;
+        var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+        tex.filterMode = FilterMode.Bilinear;
+        var pix = new Color[size * size];
+        float c = (size - 1) * 0.5f;
+        float innerHole = size * 0.14f;
+        float bodyOuter = size * 0.30f;
+        float toothOuter = size * 0.42f;
+        Color gold = new Color(0.95f, 0.78f, 0.32f, 1f);
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                float dx = x - c, dy = y - c;
+                float d = Mathf.Sqrt(dx * dx + dy * dy);
+                float ang = Mathf.Atan2(dy, dx);
+                float toothWave = Mathf.Cos(ang * 8f);
+                float rMax = toothWave > 0.35f ? toothOuter : bodyOuter;
+                float a = Mathf.Clamp01(rMax - d + 0.65f) * Mathf.Clamp01(d - innerHole + 0.65f);
+                pix[y * size + x] = a > 0f ? new Color(gold.r, gold.g, gold.b, a) : Color.clear;
+            }
+        }
+        tex.SetPixels(pix);
+        tex.Apply();
+        cachedCogTex = tex;
+        return cachedCogTex;
     }
 
     private static Texture2D cachedRingTex;

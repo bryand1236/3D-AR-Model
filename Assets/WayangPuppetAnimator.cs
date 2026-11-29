@@ -1,81 +1,138 @@
 using UnityEngine;
 
 /// <summary>
-/// Procedural Wayang Kulit (sabetan) arm animator for rigged Wayang .glb models.
-/// Automatically finds UpperArm/LowerArm bones (keeping Shoulder/Torso still to avoid chest stretching)
-/// and plays character-appropriate Wayang arm gestures.
+/// Physics-based / inertial Wayang Kulit arm animator for rigged Wayang .glb models.
+/// Shoulders and torso stay locked at rest to prevent mesh stretching.
+/// The arms respond naturally with 2D pendulum/spring-damper inertia when the wayang is rotated or moved.
 /// </summary>
 public class WayangPuppetAnimator : MonoBehaviour
 {
-    public enum WayangStyle
+    public enum InteractionState
     {
-        Alus,       // Noble / refined (Arjuna, Puntadewa)
-        Gagah,      // Bold / strong (Bima, Gatotkaca, Rahwana)
-        Punakawan   // Playful / expressive (Semar)
+        NormalInertia, // Standard loose 2D physics / inertia
+        Fighting,      // Bad relationship: rapidly punch and strike at the opponent
+        Celebrating    // Good / neutral relationship: jump happily and wildly flail arms
     }
 
-    [Header("Character Style")]
-    public WayangStyle style = WayangStyle.Alus;
+    [Header("Interaction State")]
+    public InteractionState currentInteraction = InteractionState.NormalInertia;
 
-    [Header("Animation Tuning")]
-    public float speedMultiplier = 1.0f;
-    public float amplitudeMultiplier = 1.0f;
+    [Header("Physics & Inertia Tuning")]
+    [Tooltip("Spring tightness pulling arms back to their rest hang position.")]
+    public float springStiffness = 14f;
 
+    [Tooltip("Damping to settle oscillation naturally.")]
+    public float damping = 2.2f;
+
+    [Tooltip("Sensitivity of arm swing to angular rotation of the puppet.")]
+    public float angularSensitivity = 2.4f;
+
+    [Tooltip("Sensitivity of arm swing to linear movement/acceleration of the puppet.")]
+    public float linearSensitivity = 35f;
+
+    [Tooltip("Maximum swing angle in degrees for upper arms.")]
+    public float maxUpperAngle = 80f;
+
+    [Tooltip("Maximum swing angle in degrees for lower arms.")]
+    public float maxLowerAngle = 95f;
+
+    [Tooltip("Influence of gravity pulling the arms downward in puppet local space.")]
+    public float gravityForce = 9.8f;
+
+    private Transform torso;
     private Transform leftUpperArm;
     private Transform leftLowerArm;
     private Transform rightUpperArm;
     private Transform rightLowerArm;
 
+    private Quaternion torsoRest;
     private Quaternion leftUpperRest;
     private Quaternion leftLowerRest;
     private Quaternion rightUpperRest;
     private Quaternion rightLowerRest;
+    private Vector3 modelBaseLocalPos;
+
+    // 2D Swing angle (degrees) and angular velocities for the physics simulation
+    private float leftUpperAngle = 0f;
+    private float leftUpperVelocity = 0f;
+    private float leftLowerAngle = 0f;
+    private float leftLowerVelocity = 0f;
+
+    private float rightUpperAngle = 0f;
+    private float rightUpperVelocity = 0f;
+    private float rightLowerAngle = 0f;
+    private float rightLowerVelocity = 0f;
+
+    // Tracking puppet motion
+    private Vector3 lastWorldPos;
+    private Quaternion lastWorldRot;
+    private bool hasLastTransform = false;
+
+    // Action timers
+    private float actionTime = 0f;
+    private float attackSeed = 0f;
 
     private bool isInitialized = false;
-    private float animTime = 0f;
-
     private Renderer cachedRenderer;
     private bool hasCachedRenderer = false;
 
-    public void Initialize(string characterName)
+    public void Initialize(string characterName = null)
     {
-        if (!string.IsNullOrEmpty(characterName))
-        {
-            string lower = characterName.ToLowerInvariant();
-            if (lower.Contains("bima") || lower.Contains("gatot") || lower.Contains("rahwana"))
-            {
-                style = WayangStyle.Gagah;
-            }
-            else if (lower.Contains("semar"))
-            {
-                style = WayangStyle.Punakawan;
-            }
-            else
-            {
-                style = WayangStyle.Alus;
-            }
-        }
+        modelBaseLocalPos = transform.localPosition;
+        attackSeed = Random.Range(0f, 100f);
 
-        // Support both exact spelling and common typos (e.g. LeftUpperArn)
+        // Torso and shoulders stay locked at rest
+        torso = FindBone("Torso", "Body", "Spine", "Chest");
         leftUpperArm = FindBone("LeftUpperArm", "LeftUpperArn", "UpperArm_L", "L_UpperArm");
         leftLowerArm = FindBone("LeftLowerArm", "LeftForearm", "LowerArm_L", "L_Forearm");
         rightUpperArm = FindBone("RightUpperArm", "RightUpperArn", "UpperArm_R", "R_UpperArm");
         rightLowerArm = FindBone("RightLowerArm", "RightForearm", "LowerArm_R", "R_Forearm");
 
-        if (leftUpperArm == null && leftLowerArm == null && rightUpperArm == null && rightLowerArm == null)
+        if (torso == null && leftUpperArm == null && leftLowerArm == null && rightUpperArm == null && rightLowerArm == null)
         {
             isInitialized = false;
             enabled = false;
             return;
         }
 
+        if (torso != null) torsoRest = torso.localRotation;
         if (leftUpperArm != null) leftUpperRest = leftUpperArm.localRotation;
         if (leftLowerArm != null) leftLowerRest = leftLowerArm.localRotation;
         if (rightUpperArm != null) rightUpperRest = rightUpperArm.localRotation;
         if (rightLowerArm != null) rightLowerRest = rightLowerArm.localRotation;
 
+        ResetPhysicsState();
+
         isInitialized = true;
         enabled = true;
+    }
+
+    public void SetInteraction(InteractionState state)
+    {
+        if (currentInteraction != state)
+        {
+            currentInteraction = state;
+            if (state == InteractionState.NormalInertia)
+            {
+                transform.localPosition = modelBaseLocalPos;
+                ResetPhysicsState();
+            }
+        }
+    }
+
+    private void ResetPhysicsState()
+    {
+        leftUpperAngle = 0f;
+        leftUpperVelocity = 0f;
+        leftLowerAngle = 0f;
+        leftLowerVelocity = 0f;
+
+        rightUpperAngle = 0f;
+        rightUpperVelocity = 0f;
+        rightLowerAngle = 0f;
+        rightLowerVelocity = 0f;
+
+        hasLastTransform = false;
     }
 
     private Transform FindBone(params string[] candidateNames)
@@ -107,81 +164,205 @@ public class WayangPuppetAnimator : MonoBehaviour
 
     void OnEnable()
     {
-        animTime = 0f;
+        ResetPhysicsState();
     }
 
     void LateUpdate()
     {
         if (!isInitialized || !IsModelVisible()) return;
 
-        animTime += Time.deltaTime * speedMultiplier;
-
-        float cycleSpeed;
-        float upperOutwardAmp;
-        float upperForwardAmp;
-        float lowerFlexBase;
-        float lowerFlexAmp;
-
-        switch (style)
+        float dt = Time.deltaTime;
+        if (dt <= 0.0001f || dt > 0.1f)
         {
-            case WayangStyle.Gagah:
-                cycleSpeed = 1.5f;
-                upperOutwardAmp = 18f;
-                upperForwardAmp = 10f;
-                lowerFlexBase = 24f;
-                lowerFlexAmp = 16f;
-                break;
-
-            case WayangStyle.Punakawan:
-                cycleSpeed = 1.85f;
-                upperOutwardAmp = 14f;
-                upperForwardAmp = 14f;
-                lowerFlexBase = 20f;
-                lowerFlexAmp = 18f;
-                break;
-
-            default: // Alus (Arjuna, Puntadewa) — poised, graceful Wayang gestures
-                cycleSpeed = 1.15f;
-                upperOutwardAmp = 14f;
-                upperForwardAmp = 8f;
-                lowerFlexBase = 18f;
-                lowerFlexAmp = 14f;
-                break;
+            dt = 0.016f; // Clamp large delta times (e.g., during lag spikes or pausing)
         }
 
-        float t = animTime * cycleSpeed;
-        // Wayang-style eased wave with brief poised holds at peaks
-        float leftWave = Mathf.Sin(t);
-        float leftEase = leftWave * 0.75f + Mathf.Sin(t * 3f) * 0.10f;
-        float rightWave = Mathf.Sin(t + Mathf.PI * 0.75f);
-        float rightEase = rightWave * 0.75f + Mathf.Sin((t + Mathf.PI * 0.75f) * 3f) * 0.10f;
+        actionTime += dt;
 
-        float amp = amplitudeMultiplier;
+        // Torso remains firmly locked at rest to prevent mesh stretching
+        if (torso != null)
+        {
+            torso.localRotation = torsoRest;
+        }
+
+        if (currentInteraction == InteractionState.Fighting)
+        {
+            UpdateFighting(dt);
+        }
+        else if (currentInteraction == InteractionState.Celebrating)
+        {
+            UpdateCelebrating(dt);
+        }
+        else
+        {
+            UpdateNormalInertia(dt);
+        }
+    }
+
+    private void UpdateFighting(float dt)
+    {
+        // Bad relationship: fast, aggressive punching strikes
+        float t = actionTime * 14f + attackSeed;
+        
+        // Asymmetric left and right punches (boxer rhythm)
+        float leftPunch = Mathf.Sin(t);
+        float rightPunch = Mathf.Sin(t + Mathf.PI * 0.9f);
+
+        // Rapid forward/upward strikes on 2D plane
+        float leftUpper = Mathf.Lerp(-10f, 65f, Mathf.Clamp01(leftPunch * 1.2f));
+        float leftLower = Mathf.Lerp(15f, 75f, Mathf.Clamp01(-leftPunch * 1.5f));
+
+        float rightUpper = Mathf.Lerp(-10f, 65f, Mathf.Clamp01(rightPunch * 1.2f));
+        float rightLower = Mathf.Lerp(15f, 75f, Mathf.Clamp01(-rightPunch * 1.5f));
+
+        // Slight combat stance bobbing
+        float hop = Mathf.Abs(Mathf.Sin(actionTime * 9f)) * 0.035f;
+        transform.localPosition = modelBaseLocalPos + new Vector3(0f, hop, 0f);
 
         if (leftUpperArm != null)
         {
-            float lift = (0.45f + 0.55f * leftEase) * upperOutwardAmp * amp;
-            float fwd = Mathf.Cos(t * 0.5f) * upperForwardAmp * amp;
-            leftUpperArm.localRotation = leftUpperRest * Quaternion.Euler(fwd, 0f, lift);
+            leftUpperArm.localRotation = leftUpperRest * Quaternion.Euler(0f, 0f, -leftUpper);
         }
-
         if (leftLowerArm != null)
         {
-            float bend = (lowerFlexBase + leftEase * lowerFlexAmp) * amp;
-            leftLowerArm.localRotation = leftLowerRest * Quaternion.Euler(bend * 0.35f, 0f, bend);
+            leftLowerArm.localRotation = leftLowerRest * Quaternion.Euler(0f, 0f, leftLower);
         }
 
         if (rightUpperArm != null)
         {
-            float lift = (0.45f + 0.55f * rightEase) * upperOutwardAmp * amp;
-            float fwd = Mathf.Sin(t * 0.5f) * upperForwardAmp * amp;
-            rightUpperArm.localRotation = rightUpperRest * Quaternion.Euler(fwd, 0f, -lift);
+            rightUpperArm.localRotation = rightUpperRest * Quaternion.Euler(0f, 0f, rightUpper);
         }
-
         if (rightLowerArm != null)
         {
-            float bend = (lowerFlexBase + rightEase * lowerFlexAmp) * amp;
-            rightLowerArm.localRotation = rightLowerRest * Quaternion.Euler(bend * 0.35f, 0f, -bend);
+            rightLowerArm.localRotation = rightLowerRest * Quaternion.Euler(0f, 0f, -rightLower);
+        }
+    }
+
+    private void UpdateCelebrating(float dt)
+    {
+        // Good / neutral relationship: lively jumping with arms flailing wildly in excitement!
+        float jumpRate = 5.5f;
+        float jumpWave = Mathf.Abs(Mathf.Sin(actionTime * jumpRate));
+        float jumpHeight = jumpWave * 0.12f; // Big visible happy jumps
+        transform.localPosition = modelBaseLocalPos + new Vector3(0f, jumpHeight, 0f);
+
+        // Wild arm flailing: rapid waving + alternating windmill oscillation
+        float flailTime = actionTime * 12f;
+        float leftFlail = Mathf.Sin(flailTime) * 60f + Mathf.Cos(flailTime * 1.7f) * 25f;
+        float rightFlail = Mathf.Sin(flailTime + Mathf.PI) * 60f + Mathf.Cos(flailTime * 1.7f + Mathf.PI) * 25f;
+
+        // Elbows swinging wildly with the jump
+        float leftElbow = 35f + Mathf.Sin(flailTime * 1.5f) * 45f;
+        float rightElbow = 35f + Mathf.Sin(flailTime * 1.5f + Mathf.PI) * 45f;
+
+        if (leftUpperArm != null)
+        {
+            leftUpperArm.localRotation = leftUpperRest * Quaternion.Euler(0f, 0f, leftFlail);
+        }
+        if (leftLowerArm != null)
+        {
+            leftLowerArm.localRotation = leftLowerRest * Quaternion.Euler(0f, 0f, Mathf.Clamp(leftElbow, 0f, 95f));
+        }
+
+        if (rightUpperArm != null)
+        {
+            rightUpperArm.localRotation = rightUpperRest * Quaternion.Euler(0f, 0f, rightFlail);
+        }
+        if (rightLowerArm != null)
+        {
+            rightLowerArm.localRotation = rightLowerRest * Quaternion.Euler(0f, 0f, -Mathf.Clamp(rightElbow, 0f, 95f));
+        }
+    }
+
+    private void UpdateNormalInertia(float dt)
+    {
+        // Calculate motion delta of the character in local space
+        float angularDeltaYaw = 0f;
+        float linearDeltaX = 0f;
+
+        if (hasLastTransform)
+        {
+            // Angular delta: yaw around the root's up vector (Y axis) or roll (Z axis)
+            Quaternion deltaRot = Quaternion.Inverse(lastWorldRot) * transform.rotation;
+            deltaRot.ToAngleAxis(out float angle, out Vector3 axis);
+            if (angle > 180f) angle -= 360f;
+
+            // Project rotation onto local Y axis (horizontal turn) and local Z axis (in-plane tilt)
+            float yawComponent = Vector3.Dot(axis, Vector3.up) * angle;
+            float rollComponent = Vector3.Dot(axis, Vector3.forward) * angle;
+
+            // Inertia acts against the rotation direction
+            angularDeltaYaw = (yawComponent * 0.7f + rollComponent * 1.0f) * angularSensitivity;
+
+            // Linear delta in local X axis (lateral movement perpendicular to puppet facing)
+            Vector3 worldLinearDelta = transform.position - lastWorldPos;
+            Vector3 localLinearDelta = transform.InverseTransformVector(worldLinearDelta);
+            linearDeltaX = localLinearDelta.x * linearSensitivity;
+        }
+
+        lastWorldPos = transform.position;
+        lastWorldRot = transform.rotation;
+        hasLastTransform = true;
+
+        // Inertial force injected this frame (reaction opposite to movement)
+        float inertialImpulse = -angularDeltaYaw - linearDeltaX;
+
+        // Simulate 2D damped spring-pendulum for Left Arm
+        SimulateSpring(ref leftUpperAngle, ref leftUpperVelocity, inertialImpulse, springStiffness, damping, maxUpperAngle, dt);
+        // Lower arm has looser joint, lagging and swinging with upper arm movement
+        float leftLowerImpulse = inertialImpulse * 1.3f + leftUpperVelocity * 0.35f;
+        SimulateSpring(ref leftLowerAngle, ref leftLowerVelocity, leftLowerImpulse, springStiffness * 0.85f, damping * 0.8f, maxLowerAngle, dt);
+
+        // Simulate 2D damped spring-pendulum for Right Arm
+        SimulateSpring(ref rightUpperAngle, ref rightUpperVelocity, inertialImpulse, springStiffness, damping, maxUpperAngle, dt);
+        float rightLowerImpulse = inertialImpulse * 1.3f + rightUpperVelocity * 0.35f;
+        SimulateSpring(ref rightLowerAngle, ref rightLowerVelocity, rightLowerImpulse, springStiffness * 0.85f, damping * 0.8f, maxLowerAngle, dt);
+
+        // Apply pure 2D in-plane rotation (around Z axis)
+        // Upper arms swing with inertia; lower arms follow with natural hinge bend
+        if (leftUpperArm != null)
+        {
+            leftUpperArm.localRotation = leftUpperRest * Quaternion.Euler(0f, 0f, leftUpperAngle);
+        }
+        if (leftLowerArm != null)
+        {
+            // Elbow bend inwards/natural hinge with looser articulation
+            float elbowBend = Mathf.Max(-15f, leftLowerAngle * 0.85f + leftUpperAngle * 0.45f);
+            leftLowerArm.localRotation = leftLowerRest * Quaternion.Euler(0f, 0f, elbowBend);
+        }
+
+        if (rightUpperArm != null)
+        {
+            rightUpperArm.localRotation = rightUpperRest * Quaternion.Euler(0f, 0f, rightUpperAngle);
+        }
+        if (rightLowerArm != null)
+        {
+            // Elbow bend inwards/natural hinge with looser articulation
+            float elbowBend = Mathf.Max(-15f, -rightLowerAngle * 0.85f - rightUpperAngle * 0.45f);
+            rightLowerArm.localRotation = rightLowerRest * Quaternion.Euler(0f, 0f, -elbowBend);
+        }
+    }
+
+    private void SimulateSpring(ref float currentAngle, ref float currentVelocity, float externalImpulse, float stiffness, float damp, float maxAngle, float dt)
+    {
+        // Acceleration = -stiffness * angle - damp * velocity + impulse
+        float springForce = -stiffness * currentAngle;
+        float dampingForce = -damp * currentVelocity;
+        float acceleration = springForce + dampingForce + (externalImpulse / dt);
+
+        currentVelocity += acceleration * dt;
+        currentAngle += currentVelocity * dt;
+
+        // Clamp to physical range
+        if (currentAngle > maxAngle)
+        {
+            currentAngle = maxAngle;
+            currentVelocity = -currentVelocity * 0.2f; // Slight restitution bounce
+        }
+        else if (currentAngle < -maxAngle)
+        {
+            currentAngle = -maxAngle;
+            currentVelocity = -currentVelocity * 0.2f;
         }
     }
 }
