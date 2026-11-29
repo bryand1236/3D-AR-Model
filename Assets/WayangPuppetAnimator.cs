@@ -71,6 +71,7 @@ public class WayangPuppetAnimator : MonoBehaviour
     // Action timers
     private float actionTime = 0f;
     private float attackSeed = 0f;
+    private Transform combatOpponent = null;
 
     private bool isInitialized = false;
     private Renderer cachedRenderer;
@@ -107,8 +108,9 @@ public class WayangPuppetAnimator : MonoBehaviour
         enabled = true;
     }
 
-    public void SetInteraction(InteractionState state)
+    public void SetInteraction(InteractionState state, Transform opponent = null)
     {
+        combatOpponent = opponent;
         if (currentInteraction != state)
         {
             currentInteraction = state;
@@ -201,41 +203,92 @@ public class WayangPuppetAnimator : MonoBehaviour
 
     private void UpdateFighting(float dt)
     {
-        // Bad relationship: fast, aggressive punching strikes
-        float t = actionTime * 14f + attackSeed;
+        // Bad relationship: authentic 3D punch aimed directly out of the card plane towards the opponent!
+        // In Wayang models, bones hang downward along character -Y, and the character faces forward at -Z.
+        // To guarantee the arms move in 3D (reaching forward toward the opponent, not staying locked in the flat card plane),
+        // we apply rotations in character model space:
+        // - Pitch around Model X: Swings the arm FORWARD into 3D (-Z) towards the opponent!
+        // - Inward Yaw around Model Y: Aims the fist toward the opponent's center chest.
+        // - Roll / Lift around Model Z: Lifts the arm up from the hip to chest/punch height.
+
+        float t = actionTime * 11f + attackSeed;
         
-        // Asymmetric left and right punches (boxer rhythm)
-        float leftPunch = Mathf.Sin(t);
-        float rightPunch = Mathf.Sin(t + Mathf.PI * 0.9f);
+        // Alternating jab-cross boxing rhythm
+        float leftCycle = Mathf.Sin(t);
+        float rightCycle = Mathf.Sin(t + Mathf.PI * 0.95f);
 
-        // Rapid forward/upward strikes on 2D plane
-        float leftUpper = Mathf.Lerp(-10f, 65f, Mathf.Clamp01(leftPunch * 1.2f));
-        float leftLower = Mathf.Lerp(15f, 75f, Mathf.Clamp01(-leftPunch * 1.5f));
+        // Snap extension: 0 = pulled back guard, 1 = fully extended forward punch
+        float leftPunch = Mathf.Clamp01(leftCycle * 1.6f);
+        float rightPunch = Mathf.Clamp01(rightCycle * 1.6f);
 
-        float rightUpper = Mathf.Lerp(-10f, 65f, Mathf.Clamp01(rightPunch * 1.2f));
-        float rightLower = Mathf.Lerp(15f, 75f, Mathf.Clamp01(-rightPunch * 1.5f));
+        // Torso twists into each punch for full body 3D boxing realism
+        if (torso != null)
+        {
+            float torsoTwist = (leftPunch - rightPunch) * 16f;
+            torso.localRotation = torsoRest * Quaternion.Euler(0f, torsoTwist, 0f);
+        }
 
-        // Slight combat stance bobbing
-        float hop = Mathf.Abs(Mathf.Sin(actionTime * 9f)) * 0.035f;
-        transform.localPosition = modelBaseLocalPos + new Vector3(0f, hop, 0f);
+        // Lunge forward slightly on punch strike (-Z is model forward)
+        float hop = Mathf.Abs(Mathf.Sin(actionTime * 7f)) * 0.035f;
+        float punchLunge = Mathf.Max(leftPunch, rightPunch) * -0.065f;
+        transform.localPosition = modelBaseLocalPos + new Vector3(0f, hop, punchLunge);
 
+        // --- LEFT ARM 3D PUNCH ---
         if (leftUpperArm != null)
         {
-            leftUpperArm.localRotation = leftUpperRest * Quaternion.Euler(0f, 0f, -leftUpper);
+            // Pitch around Model X swings the downward-pointing arm directly FORWARD (-Z) into 3D depth!
+            float pitchForward = Mathf.Lerp(10f, 75f, leftPunch);  // 75 degrees forward into 3D space
+            float liftUp = Mathf.Lerp(12f, 35f, leftPunch);        // Lift up to punch height
+            float yawInward = Mathf.Lerp(5f, 22f, leftPunch);       // Aim toward center opponent
+
+            // Apply rotation in model space (relative to character root transform)
+            Quaternion modelRot = Quaternion.Euler(pitchForward, yawInward, -liftUp);
+            ApplyModelSpaceRotation(leftUpperArm, leftUpperRest, modelRot);
         }
         if (leftLowerArm != null)
         {
-            leftLowerArm.localRotation = leftLowerRest * Quaternion.Euler(0f, 0f, leftLower);
+            // Forearm snaps straight forward on extension (from 60 deg bent guard to 5 deg extended strike)
+            float elbowAngle = Mathf.Lerp(60f, 5f, leftPunch);
+            float forearmPitch = Mathf.Lerp(5f, 30f, leftPunch);
+            Quaternion modelRot = Quaternion.Euler(forearmPitch, 0f, elbowAngle);
+            ApplyModelSpaceRotation(leftLowerArm, leftLowerRest, modelRot);
         }
 
+        // --- RIGHT ARM 3D PUNCH ---
         if (rightUpperArm != null)
         {
-            rightUpperArm.localRotation = rightUpperRest * Quaternion.Euler(0f, 0f, rightUpper);
+            float pitchForward = Mathf.Lerp(10f, 75f, rightPunch);
+            float liftUp = Mathf.Lerp(12f, 35f, rightPunch);
+            float yawInward = Mathf.Lerp(-5f, -22f, rightPunch);
+
+            Quaternion modelRot = Quaternion.Euler(pitchForward, yawInward, liftUp);
+            ApplyModelSpaceRotation(rightUpperArm, rightUpperRest, modelRot);
         }
         if (rightLowerArm != null)
         {
-            rightLowerArm.localRotation = rightLowerRest * Quaternion.Euler(0f, 0f, -rightLower);
+            float elbowAngle = Mathf.Lerp(60f, 5f, rightPunch);
+            float forearmPitch = Mathf.Lerp(5f, 30f, rightPunch);
+            Quaternion modelRot = Quaternion.Euler(forearmPitch, 0f, -elbowAngle);
+            ApplyModelSpaceRotation(rightLowerArm, rightLowerRest, modelRot);
         }
+    }
+
+    /// <summary>
+    /// Applies an intended 3D rotation defined in character model coordinates onto a bone,
+    /// regardless of how the bone was rigged or rolled in the glTF/Blender armature.
+    /// </summary>
+    private void ApplyModelSpaceRotation(Transform bone, Quaternion restLocalRot, Quaternion modelSpaceOffset)
+    {
+        if (bone == null) return;
+        Transform parent = bone.parent != null ? bone.parent : transform;
+
+        // Convert the model space offset into bone's local rotation space:
+        // targetWorld = character.rotation * modelSpaceOffset * (character.rotation^-1 * restWorld)
+        Quaternion restWorld = parent.rotation * restLocalRot;
+        Quaternion deltaWorld = transform.rotation * modelSpaceOffset * Quaternion.Inverse(transform.rotation);
+        Quaternion targetWorld = deltaWorld * restWorld;
+
+        bone.localRotation = Quaternion.Inverse(parent.rotation) * targetWorld;
     }
 
     private void UpdateCelebrating(float dt)

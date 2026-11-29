@@ -191,8 +191,8 @@ public class WayangPairInteraction : MonoBehaviour
                     animState = WayangPuppetAnimator.InteractionState.Celebrating;
                 }
 
-                SetAnimatorState(bestA, animState);
-                SetAnimatorState(bestB, animState);
+                SetAnimatorState(bestA, animState, bestB != null && bestB.LoadedModel != null ? bestB.LoadedModel.transform : null);
+                SetAnimatorState(bestB, animState, bestA != null && bestA.LoadedModel != null ? bestA.LoadedModel.transform : null);
             }
         }
 
@@ -243,13 +243,13 @@ public class WayangPairInteraction : MonoBehaviour
         }
     }
 
-    private static void SetAnimatorState(RemoteModelLoader loader, WayangPuppetAnimator.InteractionState state)
+    private static void SetAnimatorState(RemoteModelLoader loader, WayangPuppetAnimator.InteractionState state, Transform opponent = null)
     {
         if (loader == null || loader.LoadedModel == null) return;
         var anim = loader.LoadedModel.GetComponent<WayangPuppetAnimator>();
         if (anim != null)
         {
-            anim.SetInteraction(state);
+            anim.SetInteraction(state, opponent);
         }
     }
 
