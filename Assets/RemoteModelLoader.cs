@@ -30,7 +30,7 @@ public class RemoteModelLoader : MonoBehaviour
     public Transform mountPoint;
 
     [Tooltip("Local position offset relative to mountPoint.")]
-    public Vector3 localPositionOffset = new Vector3(0, 0.18f, 0);
+    public Vector3 localPositionOffset = new Vector3(0, 0.071f, 0);
 
     [Tooltip("Local scale of the instantiated model.")]
     public Vector3 localScale = new Vector3(0.1f, 0.1f, 0.1f);
@@ -421,6 +421,8 @@ public class RemoteModelLoader : MonoBehaviour
         instantiatedModel.transform.localEulerAngles = localRotation;
         instantiatedModel.transform.localScale = localScale;
 
+        AlignOrigin(instantiatedModel);
+
         // Auto-add RotateOnDrag for interactive rotation
         RotateOnDrag rod = instantiatedModel.GetComponent<RotateOnDrag>();
         if (rod == null)
@@ -486,6 +488,77 @@ public class RemoteModelLoader : MonoBehaviour
         }
         OnModelLoaded?.Invoke(instantiatedModel);
         Debug.Log($"[RemoteModelLoader] Successfully loaded and configured '{characterName} 3D'!");
+    }
+
+    /// <summary>
+    /// Aligns Wayang origins to their feet, except Arjuna, whose origin is centered vertically.
+    /// Shifts all immediate children so the selected origin is at local Y = 0.
+    /// </summary>
+    private void AlignOrigin(GameObject rootModel)
+    {
+        if (rootModel == null) return;
+
+        // Skip non-wayang models (e.g. Wawa cat)
+        if (string.Equals(characterName, "Wawa", StringComparison.OrdinalIgnoreCase)) return;
+
+        Renderer[] renderers = rootModel.GetComponentsInChildren<Renderer>(true);
+        if (renderers == null || renderers.Length == 0) return;
+
+        // Find the vertical renderer bounds in rootModel's local space.
+        float lowestLocalY = float.MaxValue;
+        float highestLocalY = float.MinValue;
+        bool foundVertex = false;
+
+        for (int r = 0; r < renderers.Length; r++)
+        {
+            Renderer rend = renderers[r];
+            if (rend == null) continue;
+
+            Bounds bounds = rend.localBounds;
+            for (int corner = 0; corner < 8; corner++)
+            {
+                Vector3 rendererLocalPoint = new Vector3(
+                    (corner & 1) == 0 ? bounds.min.x : bounds.max.x,
+                    (corner & 2) == 0 ? bounds.min.y : bounds.max.y,
+                    (corner & 4) == 0 ? bounds.min.z : bounds.max.z);
+                Vector3 rootLocalPoint = rootModel.transform.InverseTransformPoint(
+                    rend.transform.TransformPoint(rendererLocalPoint));
+
+                if (rootLocalPoint.y < lowestLocalY)
+                {
+                    lowestLocalY = rootLocalPoint.y;
+                }
+                if (rootLocalPoint.y > highestLocalY)
+                    highestLocalY = rootLocalPoint.y;
+                foundVertex = true;
+            }
+        }
+
+        if (!foundVertex) return;
+
+        bool centerOrigin = string.Equals(characterName, "Arjuna", StringComparison.OrdinalIgnoreCase);
+        float originY = centerOrigin ? (lowestLocalY + highestLocalY) * 0.5f : lowestLocalY;
+        float yShift = -originY;
+        if (Mathf.Abs(yShift) > 0.001f)
+        {
+            int childCount = rootModel.transform.childCount;
+            for (int i = 0; i < childCount; i++)
+            {
+                Transform child = rootModel.transform.GetChild(i);
+                child.localPosition += new Vector3(0f, yShift, 0f);
+            }
+            string originDescription = centerOrigin ? "center" : "feet";
+            Debug.Log($"[RemoteModelLoader] Aligned {originDescription} origin for '{characterName}': shifted children by Y {yShift:F4}");
+        }
+
+        if (centerOrigin)
+        {
+            float halfHeight = (highestLocalY - lowestLocalY) * 0.5f;
+            float rootScaleY = Mathf.Abs(rootModel.transform.localScale.y);
+            Vector3 position = rootModel.transform.localPosition;
+            position.y += halfHeight * rootScaleY;
+            rootModel.transform.localPosition = position;
+        }
     }
 
     /// <summary>

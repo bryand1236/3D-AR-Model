@@ -1258,7 +1258,7 @@ MonoBehaviour:
   characterName: Puntadewa
   modelFileName: puntadewa 3d.glb
   mountPoint: {fileID: 145446724}
-  localPositionOffset: {x: 0, y: 0.18, z: 0}
+  localPositionOffset: {x: 0, y: 0.071, z: 0}
   localScale: {x: 0.1, y: 0.1, z: 0.1}
   localRotation: {x: 0, y: 0, z: 0}
   preloadOnStart: 0
@@ -3701,7 +3701,7 @@ MonoBehaviour:
   characterName: Bima
   modelFileName: bima 3d.glb
   mountPoint: {fileID: 294434368}
-  localPositionOffset: {x: 0, y: 0.18, z: 0}
+  localPositionOffset: {x: 0, y: 0.071, z: 0}
   localScale: {x: 0.1, y: 0.1, z: 0.1}
   localRotation: {x: 0, y: 0, z: 0}
   preloadOnStart: 0
@@ -10017,7 +10017,7 @@ MonoBehaviour:
   characterName: Arjuna
   modelFileName: arjuna 3d.glb
   mountPoint: {fileID: 842653769}
-  localPositionOffset: {x: 0, y: 0.07, z: 0}
+  localPositionOffset: {x: 0, y: 0.081, z: 0}
   localScale: {x: 0.1, y: 0.1, z: 0.1}
   localRotation: {x: 0, y: 0, z: 0}
   preloadOnStart: 0
@@ -14447,7 +14447,7 @@ MonoBehaviour:
   characterName: Semar
   modelFileName: semar 3d.glb
   mountPoint: {fileID: 1288504957}
-  localPositionOffset: {x: 0, y: 0.18, z: 0}
+  localPositionOffset: {x: 0, y: 0.071, z: 0}
   localScale: {x: 0.1, y: 0.1, z: 0.1}
   localRotation: {x: 0, y: 0, z: 0}
   preloadOnStart: 0
@@ -18131,7 +18131,7 @@ MonoBehaviour:
   characterName: Gatotkaca
   modelFileName: gatotkaca 3d.glb
   mountPoint: {fileID: 1555294933}
-  localPositionOffset: {x: 0, y: 0.18, z: 0}
+  localPositionOffset: {x: 0, y: 0.071, z: 0}
   localScale: {x: 0.1, y: 0.1, z: 0.1}
   localRotation: {x: 0, y: 0, z: 0}
   preloadOnStart: 0
@@ -22236,7 +22236,7 @@ MonoBehaviour:
   characterName: Rahwana
   modelFileName: rahwana 3d.glb
   mountPoint: {fileID: 1905628033}
-  localPositionOffset: {x: 0, y: 0.18, z: 0}
+  localPositionOffset: {x: 0, y: 0.071, z: 0}
   localScale: {x: 0.1, y: 0.1, z: 0.1}
   localRotation: {x: 0, y: 0, z: 0}
   preloadOnStart: 0

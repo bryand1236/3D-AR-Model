@@ -19,8 +19,8 @@ public class WayangPairInteraction : MonoBehaviour
     [Tooltip("Rotation smoothing speed when turning to face each other.")]
     public float turnSpeed = 6f;
 
-    [Tooltip("Optional Y-axis yaw offset (180 since Wayang GLB front faces -Z).")]
-    public float modelYawOffset = 180f;
+    [Tooltip("Yaw offset to orient the model's face directly toward the other character. Traditional wayangs face in profile (along model -X). To face the opponent with their face/front in 2D profile, offset yaw by 90 degrees.")]
+    public float modelYawOffset = -90f;
 
     [Tooltip("Maximum distance (in meters/Unity units) to trigger interaction. Set <= 0 for any distance when 2 cards are visible.")]
     public float maxInteractDistance = 0f;

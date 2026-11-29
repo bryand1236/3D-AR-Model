@@ -83,7 +83,7 @@ public class WayangPuppetAnimator : MonoBehaviour
         attackSeed = Random.Range(0f, 100f);
 
         // Torso and shoulders stay locked at rest
-        torso = FindBone("Torso", "Body", "Spine", "Chest");
+        torso = FindBone("Torso", "UpperTorso", "LowerTorso", "Body", "Spine", "Chest");
         leftUpperArm = FindBone("LeftUpperArm", "LeftUpperArn", "UpperArm_L", "L_UpperArm");
         leftLowerArm = FindBone("LeftLowerArm", "LeftForearm", "LowerArm_L", "L_Forearm");
         rightUpperArm = FindBone("RightUpperArm", "RightUpperArn", "UpperArm_R", "R_UpperArm");
@@ -203,154 +203,121 @@ public class WayangPuppetAnimator : MonoBehaviour
 
     private void UpdateFighting(float dt)
     {
-        // Bad relationship: realistic martial arts combat with combos and defensive dodges!
-        // Combo sequence runs on a looping 3.4-second choreography cycle:
-        // - 0.0s - 0.5s: Strike 1 (Snappy Left Jab)
-        // - 0.5s - 1.0s: Strike 2 (Powerful Right Cross)
-        // - 1.0s - 1.6s: Strike 3 (Heavy Left Hook / Body blow)
-        // - 1.6s - 2.5s: Defensive Dodge / Slip (Weave head, duck, lean back in tight guard to avoid counter-attack)
-        // - 2.5s - 3.4s: Strike 4 (Explosive Right Uppercut / Finisher) followed by reset
+        // 2D Wayang Kulit Profile Combat:
+        // Wayangs are 2-dimensional flat leather puppets viewed in profile.
+        // The character's face points in profile (-X) towards the opponent.
+        // Therefore, strikes and punches happen directly on the 2D plane (along the profile facing line):
+        // Arms swing forward in the 2D plane towards the face direction with authentic puppet joint articulation!
+        // - Combo loop (3.4s): Left Jab -> Right Cross -> Hook -> Defensive Dodge/Duck -> Finisher Uppercut
 
-        float cycleDuration = 3.4f;
+        float cycleDuration = 1.6f;  // Much faster combo loop
         float cycleTime = (actionTime + attackSeed) % cycleDuration;
 
-        float leftPitch = 10f;
-        float leftYaw = 5f;
-        float leftLift = 15f;
-        float leftElbow = 65f;
+        float leftUpperAngle = 10f;
+        float leftLowerAngle = 35f;
 
-        float rightPitch = 10f;
-        float rightYaw = -5f;
-        float rightLift = 15f;
-        float rightElbow = 65f;
+        float rightUpperAngle = 10f;
+        float rightLowerAngle = 35f;
 
-        float torsoTwist = 0f;
-        float lungeZ = 0f;
-        float bodyY = 0f;
-        float bodyX = 0f;
+        float torsoSway = 0f;
+        float lungeX = 0f; // -X is the 2D profile direction towards the opponent
+        float hopY = 0f;
 
-        if (cycleTime < 0.5f) // Strike 1: Left Jab
+        if (cycleTime < 0.22f) // Strike 1: Left Jab (snap fast)
         {
-            float p = Mathf.Sin((cycleTime / 0.5f) * Mathf.PI);
-            leftPitch = Mathf.Lerp(12f, 85f, p);      // Straight arm forward into 3D (-Z)
-            leftYaw = Mathf.Lerp(5f, 22f, p);         // Aim fist towards opponent
-            leftLift = Mathf.Lerp(15f, 32f, p);
-            leftElbow = Mathf.Lerp(65f, 6f, p);       // Full snap extension
+            float p = Mathf.Sin((cycleTime / 0.22f) * Mathf.PI);
+            leftUpperAngle = Mathf.Lerp(12f, 78f, p);
+            leftLowerAngle = Mathf.Lerp(35f, 8f, p);
 
-            // Right arm stays cocked in tight cheek guard
-            rightPitch = 15f;
-            rightYaw = -10f;
-            rightLift = 25f;
-            rightElbow = 75f;
+            rightUpperAngle = 15f;
+            rightLowerAngle = 55f;
 
-            torsoTwist = p * 18f;                     // Left shoulder thrusts forward
-            lungeZ = -p * 0.06f;                      // Step in
-            bodyY = p * 0.02f;
+            torsoSway = p * 7f;
+            lungeX = -p * 0.075f;
+            hopY = p * 0.025f;
         }
-        else if (cycleTime < 1.05f) // Strike 2: Right Cross
+        else if (cycleTime < 0.46f) // Strike 2: Right Cross
         {
-            float p = Mathf.Sin(((cycleTime - 0.5f) / 0.55f) * Mathf.PI);
-            rightPitch = Mathf.Lerp(12f, 88f, p);     // Heavy straight cross
-            rightYaw = Mathf.Lerp(-5f, -22f, p);
-            rightLift = Mathf.Lerp(15f, 34f, p);
-            rightElbow = Mathf.Lerp(65f, 5f, p);
+            float p = Mathf.Sin(((cycleTime - 0.22f) / 0.24f) * Mathf.PI);
+            rightUpperAngle = Mathf.Lerp(12f, 82f, p);
+            rightLowerAngle = Mathf.Lerp(35f, 6f, p);
 
-            // Left arm returns to guard
-            leftPitch = 15f;
-            leftYaw = 10f;
-            leftLift = 25f;
-            leftElbow = 75f;
+            leftUpperAngle = 15f;
+            leftLowerAngle = 55f;
 
-            torsoTwist = -p * 22f;                    // Right shoulder drives through
-            lungeZ = -p * 0.08f;                      // Deep lunge
-            bodyY = p * 0.02f;
+            torsoSway = -p * 9f;
+            lungeX = -p * 0.09f;
+            hopY = p * 0.025f;
         }
-        else if (cycleTime < 1.65f) // Strike 3: Heavy Left Hook
+        else if (cycleTime < 0.70f) // Strike 3: Heavy Hook
         {
-            float p = Mathf.Sin(((cycleTime - 1.05f) / 0.6f) * Mathf.PI);
-            leftPitch = Mathf.Lerp(15f, 65f, p);
-            leftYaw = Mathf.Lerp(5f, 40f, p);         // Swinging arc hook
-            leftLift = Mathf.Lerp(15f, 42f, p);
-            leftElbow = Mathf.Lerp(65f, 45f, p);      // Locked 90-deg hook elbow
+            float p = Mathf.Sin(((cycleTime - 0.46f) / 0.24f) * Mathf.PI);
+            leftUpperAngle = Mathf.Lerp(15f, 68f, p);
+            leftLowerAngle = Mathf.Lerp(35f, 62f, p);
 
-            rightPitch = 18f;
-            rightElbow = 80f;
+            rightUpperAngle = 18f;
+            rightLowerAngle = 60f;
 
-            torsoTwist = p * 25f;                     // Powerful hook rotation
-            lungeZ = -p * 0.05f;
-            bodyY = p * 0.015f;
+            torsoSway = p * 10f;
+            lungeX = -p * 0.055f;
+            hopY = p * 0.018f;
         }
-        else if (cycleTime < 2.55f) // DEFENSIVE DODGE & WEAVE (Slip counter-attack)
+        else if (cycleTime < 1.10f) // Defensive Dodge & Duck
         {
-            float p = (cycleTime - 1.65f) / 0.9f;
+            float p = (cycleTime - 0.70f) / 0.40f;
             float dodgePhase = Mathf.Sin(p * Mathf.PI);
 
-            // Duck & lean backwards away from opponent (+Z is back), slip sideways to the right
-            lungeZ = dodgePhase * 0.075f;             // Pull back out of opponent's punch range
-            bodyY = -dodgePhase * 0.05f;              // Duck down (bob & weave)
-            bodyX = Mathf.Sin(p * Mathf.PI * 2f) * 0.045f; // Lateral head slip
-            torsoTwist = Mathf.Sin(p * Mathf.PI * 2f) * 16f; // Weave torso
+            lungeX = dodgePhase * 0.085f;
+            hopY = -dodgePhase * 0.06f;
+            torsoSway = -dodgePhase * 11f;
 
-            // High protective guard: both fists raised up guarding chin and temples
-            leftPitch = 25f;
-            leftYaw = 18f;
-            leftLift = 38f + dodgePhase * 12f;
-            leftElbow = 85f;                          // Folded tight defense
+            leftUpperAngle = 25f + dodgePhase * 15f;
+            leftLowerAngle = 75f;
 
-            rightPitch = 25f;
-            rightYaw = -18f;
-            rightLift = 38f + dodgePhase * 12f;
-            rightElbow = 85f;
+            rightUpperAngle = 25f + dodgePhase * 15f;
+            rightLowerAngle = 75f;
         }
-        else // Strike 4: Explosive Finisher Uppercut / Overhand Strike
+        else // Strike 4: Uppercut / Rising Finisher
         {
-            float p = Mathf.Sin(((cycleTime - 2.55f) / 0.85f) * Mathf.PI);
-            rightPitch = Mathf.Lerp(12f, 92f, p);     // Explosive upward/forward strike
-            rightYaw = Mathf.Lerp(-5f, -15f, p);
-            rightLift = Mathf.Lerp(15f, 55f, p);      // Rising uppercut
-            rightElbow = Mathf.Lerp(75f, 15f, p);
+            float p = Mathf.Sin(((cycleTime - 1.10f) / 0.50f) * Mathf.PI);
+            rightUpperAngle = Mathf.Lerp(15f, 88f, p);
+            rightLowerAngle = Mathf.Lerp(45f, 12f, p);
 
-            leftPitch = 20f;
-            leftLift = 30f;
-            leftElbow = 80f;
+            leftUpperAngle = 20f;
+            leftLowerAngle = 60f;
 
-            torsoTwist = -p * 26f;
-            lungeZ = -p * 0.09f;                      // Forward leap into finisher
-            bodyY = p * 0.04f;                        // Rising explosion
+            torsoSway = -p * 11f;
+            lungeX = -p * 0.10f;
+            hopY = p * 0.05f;
         }
 
-        // Apply dynamic torso rotation
+        // Torso rotation in 2D plane (Z axis)
         if (torso != null)
         {
-            torso.localRotation = torsoRest * Quaternion.Euler(0f, torsoTwist, 0f);
+            torso.localRotation = torsoRest * Quaternion.Euler(0f, 0f, torsoSway);
         }
 
-        // Position offset: lunge forward, retreat on dodge, bob & weave
-        transform.localPosition = modelBaseLocalPos + new Vector3(bodyX, bodyY, lungeZ);
+        // Position offset: lunge in profile (X) and hop/duck (Y)
+        transform.localPosition = modelBaseLocalPos + new Vector3(lungeX, hopY, 0f);
 
-        // Apply 3D model space rotations to arms
+        // Apply authentic 2D profile rotations to arms (rotation around Z axis in-plane)
+        // Upper arm lifts/punches forward towards opponent (-X); elbow flexes inward
         if (leftUpperArm != null)
         {
-            Quaternion modelRot = Quaternion.Euler(leftPitch, leftYaw, -leftLift);
-            ApplyModelSpaceRotation(leftUpperArm, leftUpperRest, modelRot);
+            leftUpperArm.localRotation = leftUpperRest * Quaternion.Euler(0f, 0f, -leftUpperAngle);
         }
         if (leftLowerArm != null)
         {
-            float forearmPitch = leftPitch * 0.35f;
-            Quaternion modelRot = Quaternion.Euler(forearmPitch, 0f, leftElbow);
-            ApplyModelSpaceRotation(leftLowerArm, leftLowerRest, modelRot);
+            leftLowerArm.localRotation = leftLowerRest * Quaternion.Euler(0f, 0f, leftLowerAngle);
         }
 
         if (rightUpperArm != null)
         {
-            Quaternion modelRot = Quaternion.Euler(rightPitch, rightYaw, rightLift);
-            ApplyModelSpaceRotation(rightUpperArm, rightUpperRest, modelRot);
+            rightUpperArm.localRotation = rightUpperRest * Quaternion.Euler(0f, 0f, rightUpperAngle);
         }
         if (rightLowerArm != null)
         {
-            float forearmPitch = rightPitch * 0.35f;
-            Quaternion modelRot = Quaternion.Euler(forearmPitch, 0f, -rightElbow);
-            ApplyModelSpaceRotation(rightLowerArm, rightLowerRest, modelRot);
+            rightLowerArm.localRotation = rightLowerRest * Quaternion.Euler(0f, 0f, -rightLowerAngle);
         }
     }
 
