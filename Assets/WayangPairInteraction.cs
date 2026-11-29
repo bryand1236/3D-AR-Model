@@ -38,6 +38,16 @@ public class WayangPairInteraction : MonoBehaviour
     private bool autoHiddenForPair = false;
     private bool wasUserHideState = false;
 
+    // Dialogue cooldown tracking
+    private float nextDialogueTime = 0f;
+    private string lastDialoguePair = "";
+
+    // Stationary tracking for friendly character movement
+    private Vector3 lastPosA;
+    private Vector3 lastPosB;
+    private float stationaryTimer = 0f;
+    private float currentApproachFactor = 0f;
+
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void AutoCreate()
     {
@@ -193,7 +203,61 @@ public class WayangPairInteraction : MonoBehaviour
 
                 SetAnimatorState(bestA, animState, bestB != null && bestB.LoadedModel != null ? bestB.LoadedModel.transform : null);
                 SetAnimatorState(bestB, animState, bestA != null && bestA.LoadedModel != null ? bestA.LoadedModel.transform : null);
+
+                // If cards have a Good/friendly relationship and are stationary on the table,
+                // smoothly step the 3D models closer together!
+                if (rel == RelationshipType.Good && bestA.LoadedModel != null && bestB.LoadedModel != null)
+                {
+                    Vector3 curCardPosA = bestA.transform.position;
+                    Vector3 curCardPosB = bestB.transform.position;
+
+                    float moveDist = (curCardPosA - lastPosA).magnitude + (curCardPosB - lastPosB).magnitude;
+                    lastPosA = curCardPosA;
+                    lastPosB = curCardPosB;
+
+                    // If cards haven't moved more than 3mm this frame, increase stationary timer
+                    if (moveDist < 0.003f)
+                    {
+                        stationaryTimer += Time.deltaTime;
+                    }
+                    else
+                    {
+                        stationaryTimer = Mathf.Max(0f, stationaryTimer - Time.deltaTime * 3f);
+                    }
+
+                    // Once stationary for > 0.4s, smoothly approach (sliding up to 35% closer together)
+                    float targetApproach = (stationaryTimer > 0.4f) ? 0.35f : 0f;
+                    currentApproachFactor = Mathf.MoveTowards(currentApproachFactor, targetApproach, Time.deltaTime * 0.6f);
+
+                    Vector3 vecAToB = bestB.transform.position - bestA.transform.position;
+                    // In character local space, calculate offset towards the partner
+                    Vector3 localOffsetA = bestA.LoadedModel.transform.InverseTransformDirection(vecAToB.normalized) * (vecAToB.magnitude * currentApproachFactor * 0.5f);
+                    Vector3 localOffsetB = bestB.LoadedModel.transform.InverseTransformDirection((-vecAToB).normalized) * (vecAToB.magnitude * currentApproachFactor * 0.5f);
+
+                    SetApproachOffset(bestA, localOffsetA);
+                    SetApproachOffset(bestB, localOffsetB);
+                }
+                else
+                {
+                    stationaryTimer = 0f;
+                    currentApproachFactor = 0f;
+                    SetApproachOffset(bestA, Vector3.zero);
+                    SetApproachOffset(bestB, Vector3.zero);
+                }
+
+                // Trigger relationship speech bubbles above each character's head
+                TriggerRelationshipDialogue(bestA, bestB, rel);
             }
+            else
+            {
+                stationaryTimer = 0f;
+                currentApproachFactor = 0f;
+            }
+        }
+        else
+        {
+            stationaryTimer = 0f;
+            currentApproachFactor = 0f;
         }
 
         // Auto Hide 3D Objects and dim HUD when 2 cards are scanned/interacting
@@ -239,7 +303,18 @@ public class WayangPairInteraction : MonoBehaviour
             if (!isPair)
             {
                 SetAnimatorState(loader, WayangPuppetAnimator.InteractionState.NormalInertia);
+                SetApproachOffset(loader, Vector3.zero);
             }
+        }
+    }
+
+    private static void SetApproachOffset(RemoteModelLoader loader, Vector3 offset)
+    {
+        if (loader == null || loader.LoadedModel == null) return;
+        var anim = loader.LoadedModel.GetComponent<WayangPuppetAnimator>();
+        if (anim != null)
+        {
+            anim.SetApproachOffset(offset);
         }
     }
 
@@ -250,6 +325,125 @@ public class WayangPairInteraction : MonoBehaviour
         if (anim != null)
         {
             anim.SetInteraction(state, opponent);
+        }
+    }
+
+    private void TriggerRelationshipDialogue(RemoteModelLoader charA, RemoteModelLoader charB, RelationshipType rel)
+    {
+        if (charA == null || charB == null) return;
+        string pairKey = $"{charA.characterName}_{charB.characterName}";
+
+        if (Time.unscaledTime < nextDialogueTime && string.Equals(lastDialoguePair, pairKey)) return;
+
+        lastDialoguePair = pairKey;
+        nextDialogueTime = Time.unscaledTime + 5.5f; // Re-trigger cooldown
+
+        GetDialogue(charA.characterName, charB.characterName, rel, out string idA, out string enA, out string jvA);
+        GetDialogue(charB.characterName, charA.characterName, rel, out string idB, out string enB, out string jvB);
+
+        ShowBubbleOnCharacter(charA, idA, enA, jvA);
+        ShowBubbleOnCharacter(charB, idB, enB, jvB);
+    }
+
+    private static void ShowBubbleOnCharacter(RemoteModelLoader loader, string id, string en, string jv)
+    {
+        if (loader == null || loader.LoadedModel == null) return;
+        var bubble = loader.LoadedModel.GetComponent<WayangSpeechBubble>();
+        if (bubble == null)
+        {
+            bubble = loader.LoadedModel.AddComponent<WayangSpeechBubble>();
+        }
+        bubble.ShowDialogue(id, en, jv, 4.0f);
+    }
+
+    private static void GetDialogue(string self, string other, RelationshipType rel, out string id, out string en, out string jv)
+    {
+        string s = (self ?? "").ToLowerInvariant();
+        string o = (other ?? "").ToLowerInvariant();
+
+        if (rel == RelationshipType.Bad)
+        {
+            if (s.Contains("rahwana"))
+            {
+                id = "Hahaha! Rasakan murka Dasamuka!";
+                en = "Hahaha! Feel the wrath of Dasamuka!";
+                jv = "Hahaha! Rasakna dukané Dasamuka!";
+            }
+            else if (s.Contains("arjuna"))
+            {
+                id = "Kebenaran takkan pernah kalah, Rahwana!";
+                en = "Righteousness will never fall, Rahwana!";
+                jv = "Bebener ora bakal sirna, Rahwana!";
+            }
+            else if (s.Contains("bima"))
+            {
+                id = "Maju kau, raksasa angkara murka!";
+                en = "Face me, demon of wicked greed!";
+                jv = "Maju kéné, buta angkara murka!";
+            }
+            else if (s.Contains("gatot"))
+            {
+                id = "Otot kawat tulang besi pantang mundur!";
+                en = "Muscles of wire, bones of iron never retreat!";
+                jv = "Otot kawat balung wesi pantang mundur!";
+            }
+            else if (s.Contains("puntadewa"))
+            {
+                id = "Hentikan angkara murkamu, Rahwana!";
+                en = "Cease your wicked arrogance, Rahwana!";
+                jv = "Sirepna angkara murkamu, Rahwana!";
+            }
+            else
+            {
+                id = "Eling, Hyang Widhi ora bakal sarujuk!";
+                en = "Beware, dharma shall conquer evil!";
+                jv = "Eling, Hyang Widhi ora bakal sarujuk!";
+            }
+            return;
+        }
+
+        // Friendly / Celebratory pairings
+        if (s.Contains("arjuna") && o.Contains("bima"))
+        {
+            id = "Salam, Kakang Bima yang gagah!";
+            en = "Greetings, mighty brother Bima!";
+            jv = "Sembah bekti, Kakang Bima kang gagah!";
+        }
+        else if (s.Contains("bima") && o.Contains("arjuna"))
+        {
+            id = "Haha! Janaka, adikku panah sakti!";
+            en = "Haha! Janaka, my brother of divine archery!";
+            jv = "Haha! Janaka, adiku panah sakti!";
+        }
+        else if (s.Contains("arjuna") && o.Contains("puntadewa"))
+        {
+            id = "Sembah bekti untuk Kakang Prabu.";
+            en = "My humble homage to my noble King.";
+            jv = "Sembah bekti konjuk Kakang Prabu.";
+        }
+        else if (s.Contains("arjuna") && o.Contains("gatot"))
+        {
+            id = "Tetaplah gagah membela dharma, keponakanku!";
+            en = "Stand stalwart defending dharma, my nephew!";
+            jv = "Tetepa gagah mbela dharma, ponakanku!";
+        }
+        else if (s.Contains("gatot") && o.Contains("arjuna"))
+        {
+            id = "Sendika dhawuh, Paman Arjuna!";
+            en = "At your command, Uncle Arjuna!";
+            jv = "Sendika dhawuh, Paman Arjuna!";
+        }
+        else if (s.Contains("semar"))
+        {
+            id = "Bojoku bojoku, tansah rukun para satria!";
+            en = "Aha, may unity remain among all warriors!";
+            jv = "Gong li gong li, tansah rukun para satria!";
+        }
+        else
+        {
+            id = "Senang bertemu denganmu kembali!";
+            en = "Great to meet together again!";
+            jv = "Bungah bisa pepanggihan manèh!";
         }
     }
 
