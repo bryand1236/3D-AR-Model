@@ -1536,7 +1536,7 @@ MonoBehaviour:
   characterName: Puntadewa
   modelFileName: puntadewa 3d.glb
   mountPoint: {fileID: 145446724}
-  localPositionOffset: {x: 0, y: 0.635, z: 0}
+  localPositionOffset: {x: 0, y: 0, z: 0}
   localScale: {x: 1, y: 1, z: 1}
   localRotation: {x: 0, y: 0, z: 0}
   preloadOnStart: 0
@@ -4103,7 +4103,7 @@ MonoBehaviour:
   characterName: Bima
   modelFileName: bima 3d.glb
   mountPoint: {fileID: 294434368}
-  localPositionOffset: {x: 0, y: 0.635, z: 0}
+  localPositionOffset: {x: 0, y: 0, z: 0}
   localScale: {x: 1, y: 1, z: 1}
   localRotation: {x: 0, y: 0, z: 0}
   preloadOnStart: 0
@@ -10512,6 +10512,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 50880580722174e449f512a430a7ddb1, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::StartupAssetDownloader
+  UseUGUI: 1
   promptOnStartupIfMissing: 1
   overrideBaseUrl: https://bryand1236.github.io/Wayang-Models/models/
   currentState: 0
@@ -10832,7 +10833,7 @@ MonoBehaviour:
   characterName: Arjuna
   modelFileName: arjuna 3d.glb
   mountPoint: {fileID: 842653769}
-  localPositionOffset: {x: 0, y: 0.735, z: 0}
+  localPositionOffset: {x: 0, y: -0.1, z: 0}
   localScale: {x: 1, y: 1, z: 1}
   localRotation: {x: 0, y: 0, z: 0}
   preloadOnStart: 0
@@ -15876,7 +15877,7 @@ MonoBehaviour:
   characterName: Semar
   modelFileName: semar 3d.glb
   mountPoint: {fileID: 1288504957}
-  localPositionOffset: {x: 0, y: 0.635, z: 0}
+  localPositionOffset: {x: 0, y: 0, z: 0}
   localScale: {x: 1, y: 1, z: 1}
   localRotation: {x: 0, y: 0, z: 0}
   preloadOnStart: 0
@@ -19831,7 +19832,7 @@ MonoBehaviour:
   characterName: Gatotkaca
   modelFileName: gatotkaca 3d.glb
   mountPoint: {fileID: 1555294933}
-  localPositionOffset: {x: 0, y: 0.635, z: 0}
+  localPositionOffset: {x: 0, y: 0, z: 0}
   localScale: {x: 1, y: 1, z: 1}
   localRotation: {x: 0, y: 0, z: 0}
   preloadOnStart: 0
@@ -24131,7 +24132,7 @@ MonoBehaviour:
   characterName: Rahwana
   modelFileName: rahwana 3d.glb
   mountPoint: {fileID: 1905628033}
-  localPositionOffset: {x: 0, y: 0.635, z: 0}
+  localPositionOffset: {x: 0, y: 0, z: 0}
   localScale: {x: 1, y: 1, z: 1}
   localRotation: {x: 0, y: 0, z: 0}
   preloadOnStart: 0

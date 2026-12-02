@@ -21,19 +21,58 @@ public class WayangSpeechBubble : MonoBehaviour
     private float visibleTimer = 0f;
     private float targetAlpha = 0f;
     private Transform characterTf;
+    private Renderer[] puppetRenderers;
+    private float smoothedLocalY = 2.35f;
     private static Sprite s_BubbleSprite;
 
     private void Awake()
     {
         characterTf = transform;
+        CachePuppetRenderers();
         BuildBubbleUI();
+    }
+
+    private void CachePuppetRenderers()
+    {
+        puppetRenderers = GetComponentsInChildren<Renderer>(true);
+    }
+
+    private float ComputeHeadTopLocalY()
+    {
+        if (puppetRenderers == null || puppetRenderers.Length == 0)
+        {
+            CachePuppetRenderers();
+        }
+
+        float maxWorldY = float.MinValue;
+        bool found = false;
+        if (puppetRenderers != null)
+        {
+            for (int i = 0; i < puppetRenderers.Length; i++)
+            {
+                Renderer r = puppetRenderers[i];
+                if (r == null || !r.enabled) continue;
+                if (r.bounds.max.y > maxWorldY)
+                {
+                    maxWorldY = r.bounds.max.y;
+                    found = true;
+                }
+            }
+        }
+
+        if (!found) return 2.35f;
+
+        Vector3 topWorld = new Vector3(transform.position.x, maxWorldY, transform.position.z);
+        float localTopY = transform.InverseTransformPoint(topWorld).y;
+        return Mathf.Clamp(localTopY + 0.36f, 1.8f, 3.2f);
     }
 
     private void BuildBubbleUI()
     {
         GameObject canvasGo = new GameObject("SpeechBubbleCanvas");
         canvasGo.transform.SetParent(transform, false);
-        canvasGo.transform.localPosition = new Vector3(0f, 1.45f, 0f); // Float above Wayang head
+        smoothedLocalY = ComputeHeadTopLocalY();
+        canvasGo.transform.localPosition = new Vector3(0f, smoothedLocalY, 0f); // Float cleanly above Wayang crown
         canvasGo.transform.localScale = Vector3.one * 0.0016f; // Scale down for world space
 
         worldCanvas = canvasGo.AddComponent<Canvas>();
@@ -105,8 +144,14 @@ public class WayangSpeechBubble : MonoBehaviour
     {
         if (worldCanvas == null || canvasGroup == null) return;
 
+        // Keep bubble floating cleanly above the puppet's crown
+        float targetLocalY = ComputeHeadTopLocalY();
+        smoothedLocalY = Mathf.Lerp(smoothedLocalY, targetLocalY, Time.deltaTime * 8f);
+        worldCanvas.transform.localPosition = new Vector3(0f, smoothedLocalY, 0f);
+
         // Always face Main Camera billboard
         Transform cam = FaceCamera.MainCameraTransform;
+        if (cam == null && Camera.main != null) cam = Camera.main.transform;
         if (cam != null)
         {
             worldCanvas.transform.rotation = cam.rotation;

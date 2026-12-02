@@ -6,6 +6,7 @@ using UnityEngine;
 /// their 3D characters to face each other. Automatically spawns at runtime and
 /// works across both Zappar (WebGL) and Vuforia (Android) scenes.
 /// </summary>
+[DefaultExecutionOrder(-10)]
 public class WayangPairInteraction : MonoBehaviour
 {
     public enum RelationshipType
@@ -25,8 +26,8 @@ public class WayangPairInteraction : MonoBehaviour
     [Tooltip("Maximum distance (in meters/Unity units) to trigger interaction. Set <= 0 for any distance when 2 cards are visible.")]
     public float maxInteractDistance = 0f;
 
-    [Tooltip("Maximum distance between models to trigger fighting/punching when cards have a bad relationship. Above this distance they face each other in ready stance.")]
-    public float combatDistance = 0.65f;
+    [Tooltip("Maximum character-scale-normalized distance for punches to land (multiplied by average puppet world scale).")]
+    public float strikeReachMultiplier = 3.8f;
 
     private static WayangPairInteraction instance;
     private readonly List<RemoteModelLoader> allLoaders = new List<RemoteModelLoader>();
@@ -47,6 +48,13 @@ public class WayangPairInteraction : MonoBehaviour
     private Vector3 lastPosB;
     private float stationaryTimer = 0f;
     private float currentApproachFactor = 0f;
+
+    // Synchronized Wayang Kulit duel exchange state (Attacker vs Defender role swapping)
+    [Header("Duel Choreography")]
+    [Tooltip("Duration in seconds of each attack/defense exchange before the fighters swap roles.")]
+    public float duelExchangeDuration = 2.4f;
+    private float duelTimer = 0f;
+    private string activeDuelPairKey = "";
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void AutoCreate()
@@ -179,26 +187,40 @@ public class WayangPairInteraction : MonoBehaviour
 
                 // Determine relationship interaction
                 RelationshipType rel = GetRelationship(bestA.characterName, bestB.characterName);
-                float distance = Mathf.Sqrt(bestDistSq);
 
                 WayangPuppetAnimator.InteractionState animState;
                 if (rel == RelationshipType.Bad)
                 {
-                    // If close enough (or default interactive distance), engage in combat punching
-                    if (combatDistance <= 0f || distance <= combatDistance)
+                    animState = WayangPuppetAnimator.InteractionState.Fighting;
+
+                    string duelPairKey = string.CompareOrdinal(bestA.characterName, bestB.characterName) <= 0
+                        ? $"{bestA.characterName}_{bestB.characterName}"
+                        : $"{bestB.characterName}_{bestA.characterName}";
+
+                    if (!string.Equals(activeDuelPairKey, duelPairKey))
                     {
-                        animState = WayangPuppetAnimator.InteractionState.Fighting;
+                        activeDuelPairKey = duelPairKey;
+                        duelTimer = 0f;
                     }
                     else
                     {
-                        // Approaching: prepare combat / flail
-                        animState = WayangPuppetAnimator.InteractionState.Fighting;
+                        duelTimer += Time.deltaTime;
                     }
+
+                    float exchangeDur = Mathf.Max(1.2f, duelExchangeDuration);
+                    int exchangeIndex = Mathf.FloorToInt(duelTimer / exchangeDur);
+                    float exchangeTime = duelTimer % exchangeDur;
+                    bool aIsAttacker = (exchangeIndex % 2) == 0;
+
+                    SetDuelState(bestA, aIsAttacker, exchangeTime, exchangeDur, exchangeIndex, strikeReachMultiplier, bestB.LoadedModel.transform);
+                    SetDuelState(bestB, !aIsAttacker, exchangeTime, exchangeDur, exchangeIndex, strikeReachMultiplier, bestA.LoadedModel.transform);
                 }
                 else
                 {
                     // Good or neutral relationship: jump happily and flail arms
                     animState = WayangPuppetAnimator.InteractionState.Celebrating;
+                    activeDuelPairKey = "";
+                    duelTimer = 0f;
                 }
 
                 SetAnimatorState(bestA, animState, bestB != null && bestB.LoadedModel != null ? bestB.LoadedModel.transform : null);
@@ -230,9 +252,11 @@ public class WayangPairInteraction : MonoBehaviour
                     currentApproachFactor = Mathf.MoveTowards(currentApproachFactor, targetApproach, Time.deltaTime * 0.6f);
 
                     Vector3 vecAToB = bestB.transform.position - bestA.transform.position;
-                    // In character local space, calculate offset towards the partner
-                    Vector3 localOffsetA = bestA.LoadedModel.transform.InverseTransformDirection(vecAToB.normalized) * (vecAToB.magnitude * currentApproachFactor * 0.5f);
-                    Vector3 localOffsetB = bestB.LoadedModel.transform.InverseTransformDirection((-vecAToB).normalized) * (vecAToB.magnitude * currentApproachFactor * 0.5f);
+                    // Convert approach direction into each model's parent (mountPoint) local space
+                    Transform parentA = bestA.LoadedModel.transform.parent != null ? bestA.LoadedModel.transform.parent : bestA.transform;
+                    Transform parentB = bestB.LoadedModel.transform.parent != null ? bestB.LoadedModel.transform.parent : bestB.transform;
+                    Vector3 localOffsetA = parentA.InverseTransformDirection(vecAToB.normalized) * (vecAToB.magnitude * currentApproachFactor * 0.5f);
+                    Vector3 localOffsetB = parentB.InverseTransformDirection((-vecAToB).normalized) * (vecAToB.magnitude * currentApproachFactor * 0.5f);
 
                     SetApproachOffset(bestA, localOffsetA);
                     SetApproachOffset(bestB, localOffsetB);
@@ -252,12 +276,16 @@ public class WayangPairInteraction : MonoBehaviour
             {
                 stationaryTimer = 0f;
                 currentApproachFactor = 0f;
+                activeDuelPairKey = "";
+                duelTimer = 0f;
             }
         }
         else
         {
             stationaryTimer = 0f;
             currentApproachFactor = 0f;
+            activeDuelPairKey = "";
+            duelTimer = 0f;
         }
 
         // Auto Hide 3D Objects and dim HUD when 2 cards are scanned/interacting
@@ -325,6 +353,16 @@ public class WayangPairInteraction : MonoBehaviour
         if (anim != null)
         {
             anim.SetInteraction(state, opponent);
+        }
+    }
+
+    private static void SetDuelState(RemoteModelLoader loader, bool isAttacker, float exchangeTime, float exchangeDuration, int exchangeIndex, float reachMultiplier, Transform opponent)
+    {
+        if (loader == null || loader.LoadedModel == null) return;
+        var anim = loader.LoadedModel.GetComponent<WayangPuppetAnimator>();
+        if (anim != null)
+        {
+            anim.SetDuelState(isAttacker, exchangeTime, exchangeDuration, exchangeIndex, reachMultiplier, opponent);
         }
     }
 

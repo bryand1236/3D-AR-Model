@@ -57,12 +57,12 @@ public static class SetupRemoteModelLoaders
 
         CharacterRemoteMapping[] mappings = new CharacterRemoteMapping[]
         {
-            new CharacterRemoteMapping("Arjuna", "arjuna 3d.glb", new Vector3(0, 0.081f, 0), new Vector3(0.1f, 0.1f, 0.1f), Vector3.zero),
-            new CharacterRemoteMapping("Bima", "bima 3d.glb", new Vector3(0, 0.071f, 0), new Vector3(0.1f, 0.1f, 0.1f), Vector3.zero),
-            new CharacterRemoteMapping("Gatotkaca", "gatotkaca 3d.glb", new Vector3(0, 0.071f, 0), new Vector3(0.1f, 0.1f, 0.1f), Vector3.zero),
-            new CharacterRemoteMapping("Puntadewa", "puntadewa 3d.glb", new Vector3(0, 0.071f, 0), new Vector3(0.1f, 0.1f, 0.1f), Vector3.zero),
-            new CharacterRemoteMapping("Rahwana", "rahwana 3d.glb", new Vector3(0, 0.071f, 0), new Vector3(0.1f, 0.1f, 0.1f), Vector3.zero),
-            new CharacterRemoteMapping("Semar", "semar 3d.glb", new Vector3(0, 0.071f, 0), new Vector3(0.1f, 0.1f, 0.1f), Vector3.zero),
+            new CharacterRemoteMapping("Arjuna", "arjuna 3d.glb", new Vector3(0, -0.01f, 0), new Vector3(0.1f, 0.1f, 0.1f), Vector3.zero),
+            new CharacterRemoteMapping("Bima", "bima 3d.glb", Vector3.zero, new Vector3(0.1f, 0.1f, 0.1f), Vector3.zero),
+            new CharacterRemoteMapping("Gatotkaca", "gatotkaca 3d.glb", Vector3.zero, new Vector3(0.1f, 0.1f, 0.1f), Vector3.zero),
+            new CharacterRemoteMapping("Puntadewa", "puntadewa 3d.glb", Vector3.zero, new Vector3(0.1f, 0.1f, 0.1f), Vector3.zero),
+            new CharacterRemoteMapping("Rahwana", "rahwana 3d.glb", Vector3.zero, new Vector3(0.1f, 0.1f, 0.1f), Vector3.zero),
+            new CharacterRemoteMapping("Semar", "semar 3d.glb", Vector3.zero, new Vector3(0.1f, 0.1f, 0.1f), Vector3.zero),
             new CharacterRemoteMapping("Wawa", "wawa 3d.glb", new Vector3(0.0047f, 0.1237f, 0.0228f), new Vector3(0.08f, 0.08f, 0.08f), new Vector3(0, 180f, 0))
         };
 

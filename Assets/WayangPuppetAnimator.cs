@@ -72,6 +72,32 @@ public class WayangPuppetAnimator : MonoBehaviour
     private float actionTime = 0f;
     private float attackSeed = 0f;
     private Transform combatOpponent = null;
+    private float prevCycleTime = 0f;
+    private bool hasPrevCycleTime = false;
+
+    // Coordinated duel state driven by WayangPairInteraction
+    private bool hasCoordinatedDuel = false;
+    private bool isDuelAttacker = true;
+    private float coordinatedExchangeTime = 0f;
+    private float coordinatedExchangeDuration = 2.4f;
+    private int coordinatedExchangeIndex = 0;
+    private float strikeReachMultiplier = 3.8f;
+
+    // Smoothed combat pose channels for fluid phase & role transitions
+    private float smoothLeftUpper = 15f;
+    private float smoothLeftLower = 55f;
+    private float smoothRightUpper = 15f;
+    private float smoothRightLower = 55f;
+    private float smoothTorsoSway = 0f;
+    private float smoothForwardLunge = 0f;
+    private float smoothHopY = 0f;
+
+    // Hit reaction state
+    private float hitRecoilTimer = 0f;
+    private float hitRecoilDuration = 0.16f;
+    private Vector3 hitRecoilLocalDir = Vector3.zero;
+    private float hitRecoilAmount = 0f;
+    private float hitRecoilTilt = 0f;
 
     private bool isInitialized = false;
     private Renderer cachedRenderer;
@@ -114,12 +140,102 @@ public class WayangPuppetAnimator : MonoBehaviour
         if (currentInteraction != state)
         {
             currentInteraction = state;
+            hasPrevCycleTime = false;
+            if (state != InteractionState.Fighting)
+            {
+                hasCoordinatedDuel = false;
+            }
             if (state == InteractionState.NormalInertia)
             {
+                hitRecoilTimer = 0f;
+                smoothForwardLunge = 0f;
+                smoothHopY = 0f;
+                smoothTorsoSway = 0f;
                 transform.localPosition = modelBaseLocalPos;
                 ResetPhysicsState();
             }
         }
+    }
+
+    /// <summary>
+    /// Synchronizes turn-based Attacker vs Defender roles and exchange timing with the partner.
+    /// </summary>
+    public void SetDuelState(bool isAttacker, float exchangeTime, float exchangeDuration, int exchangeIndex, float reachMultiplier, Transform opponent)
+    {
+        hasCoordinatedDuel = true;
+        isDuelAttacker = isAttacker;
+        coordinatedExchangeTime = exchangeTime;
+        coordinatedExchangeDuration = Mathf.Max(1.2f, exchangeDuration);
+        coordinatedExchangeIndex = exchangeIndex;
+        strikeReachMultiplier = reachMultiplier;
+        combatOpponent = opponent;
+    }
+
+    /// <summary>
+    /// True while this Wayang is actively ducking/parrying in combat.
+    /// </summary>
+    public bool IsDodging
+    {
+        get
+        {
+            if (currentInteraction != InteractionState.Fighting) return false;
+
+            if (hasCoordinatedDuel)
+            {
+                if (isDuelAttacker) return false;
+
+                float nt = Mathf.Clamp01(coordinatedExchangeTime / coordinatedExchangeDuration);
+                bool slipStrike1 = (coordinatedExchangeIndex % 3 == 1);
+                if (slipStrike1 && nt >= 0.12f && nt <= 0.25f) return true;
+                if (!slipStrike1 && nt >= 0.27f && nt <= 0.40f) return true;
+                if ((coordinatedExchangeIndex % 2 == 0) && nt >= 0.65f && nt <= 0.78f) return true;
+                return false;
+            }
+
+            float cycleTime = (actionTime + attackSeed) % 1.6f;
+            return cycleTime >= 0.72f && cycleTime <= 1.08f;
+        }
+    }
+
+    /// <summary>
+    /// Returns the world-space center of the puppet's torso/chest for combat range and VFX placement.
+    /// </summary>
+    public Vector3 GetChestWorldPosition()
+    {
+        if (!hasCachedRenderer)
+        {
+            cachedRenderer = GetComponentInChildren<Renderer>(true);
+            hasCachedRenderer = true;
+        }
+        if (cachedRenderer != null)
+        {
+            return cachedRenderer.bounds.center;
+        }
+        float scaleY = Mathf.Max(0.05f, Mathf.Abs(transform.lossyScale.y));
+        return transform.position + transform.up * scaleY;
+    }
+
+    /// <summary>
+    /// Triggers knockback recoil and torso stagger when struck by an opponent's punch.
+    /// </summary>
+    public void TriggerHitReaction(Vector3 worldHitDirection, bool isHeavy)
+    {
+        hitRecoilDuration = isHeavy ? 0.22f : 0.16f;
+        hitRecoilTimer = hitRecoilDuration;
+
+        float localScaleRef = Mathf.Max(0.05f, Mathf.Abs(transform.localScale.y));
+        hitRecoilAmount = (isHeavy ? 0.11f : 0.065f) * localScaleRef;
+        hitRecoilTilt = isHeavy ? -18f : -11f;
+
+        Vector3 localDir = transform.parent != null
+            ? transform.parent.InverseTransformDirection(worldHitDirection)
+            : worldHitDirection;
+        localDir.y = 0f;
+        if (localDir.sqrMagnitude < 0.0001f)
+        {
+            localDir = Vector3.right;
+        }
+        hitRecoilLocalDir = localDir.normalized;
     }
 
     private void ResetPhysicsState()
@@ -203,122 +319,381 @@ public class WayangPuppetAnimator : MonoBehaviour
 
     private void UpdateFighting(float dt)
     {
-        // 2D Wayang Kulit Profile Combat:
-        // Wayangs are 2-dimensional flat leather puppets viewed in profile.
-        // The character's face points in profile (-X) towards the opponent.
-        // Therefore, strikes and punches happen directly on the 2D plane (along the profile facing line):
-        // Arms swing forward in the 2D plane towards the face direction with authentic puppet joint articulation!
-        // - Combo loop (3.4s): Left Jab -> Right Cross -> Hook -> Defensive Dodge/Duck -> Finisher Uppercut
+        // Authentic Wayang Kulit Perang Kembang / Sabetan profile combat:
+        // One Wayang takes the aggressive Attacker role while the partner holds defensive Tangkisan guard,
+        // ducks/parries (Endha), and recoils from landed hits — then both fighters swap roles each exchange.
 
-        float cycleDuration = 1.6f;  // Much faster combo loop
-        float cycleTime = (actionTime + attackSeed) % cycleDuration;
+        float cycleDuration = hasCoordinatedDuel ? coordinatedExchangeDuration : 2.4f;
+        float cycleTime = hasCoordinatedDuel
+            ? Mathf.Clamp(coordinatedExchangeTime, 0f, cycleDuration)
+            : ((actionTime + attackSeed) % cycleDuration);
+        float nt = cycleTime / cycleDuration;
 
-        float leftUpperAngle = 10f;
-        float leftLowerAngle = 35f;
-
-        float rightUpperAngle = 10f;
-        float rightLowerAngle = 35f;
-
-        float torsoSway = 0f;
-        float lungeX = 0f; // -X is the 2D profile direction towards the opponent
-        float hopY = 0f;
-
-        if (cycleTime < 0.22f) // Strike 1: Left Jab (snap fast)
+        // Only the active Attacker (or standalone fighter) fires strike impact checks at peak frames
+        if (hasPrevCycleTime && (!hasCoordinatedDuel || isDuelAttacker))
         {
-            float p = Mathf.Sin((cycleTime / 0.22f) * Mathf.PI);
-            leftUpperAngle = Mathf.Lerp(12f, 78f, p);
-            leftLowerAngle = Mathf.Lerp(35f, 8f, p);
-
-            rightUpperAngle = 15f;
-            rightLowerAngle = 55f;
-
-            torsoSway = p * 7f;
-            lungeX = -p * 0.075f;
-            hopY = p * 0.025f;
+            float prevNt = prevCycleTime / cycleDuration;
+            if (CrossedCyclePeak(prevNt, nt, 0.175f))
+                EvaluateStrikeImpact(true, false, 0.12f);   // Strike 1: Sabetan Jab
+            else if (CrossedCyclePeak(prevNt, nt, 0.335f))
+                EvaluateStrikeImpact(false, false, 0.10f);  // Strike 2: Whip Cross
+            else if (CrossedCyclePeak(prevNt, nt, 0.540f))
+                EvaluateStrikeImpact(false, true, 0.20f);   // Strike 3: Acrobatic Flying Smash
+            else if (CrossedCyclePeak(prevNt, nt, 0.715f))
+                EvaluateStrikeImpact(true, true, 0.06f);    // Strike 4: Closing Hook
         }
-        else if (cycleTime < 0.46f) // Strike 2: Right Cross
+        prevCycleTime = cycleTime;
+        hasPrevCycleTime = true;
+
+        float targetLeftUpper;
+        float targetLeftLower;
+        float targetRightUpper;
+        float targetRightLower;
+        float targetTorsoSway;
+        float targetForwardLunge;
+        float targetHopY;
+
+        if (!hasCoordinatedDuel || isDuelAttacker)
         {
-            float p = Mathf.Sin(((cycleTime - 0.22f) / 0.24f) * Mathf.PI);
-            rightUpperAngle = Mathf.Lerp(12f, 82f, p);
-            rightLowerAngle = Mathf.Lerp(35f, 6f, p);
+            EvaluateAttackerPose(nt, out targetLeftUpper, out targetLeftLower, out targetRightUpper, out targetRightLower, out targetTorsoSway, out targetForwardLunge, out targetHopY);
 
-            leftUpperAngle = 15f;
-            leftLowerAngle = 55f;
-
-            torsoSway = -p * 9f;
-            lungeX = -p * 0.09f;
-            hopY = p * 0.025f;
+            // Some puppets (e.g. Rahwana) are rigged with only a right arm; route left-arm strikes to the right arm
+            if (leftUpperArm == null && leftLowerArm == null && (rightUpperArm != null || rightLowerArm != null))
+            {
+                if ((nt >= 0.10f && nt < 0.26f) || (nt >= 0.64f && nt < 0.80f))
+                {
+                    targetRightUpper = targetLeftUpper;
+                    targetRightLower = targetLeftLower;
+                }
+            }
         }
-        else if (cycleTime < 0.70f) // Strike 3: Heavy Hook
+        else
         {
-            float p = Mathf.Sin(((cycleTime - 0.46f) / 0.24f) * Mathf.PI);
-            leftUpperAngle = Mathf.Lerp(15f, 68f, p);
-            leftLowerAngle = Mathf.Lerp(35f, 62f, p);
-
-            rightUpperAngle = 18f;
-            rightLowerAngle = 60f;
-
-            torsoSway = p * 10f;
-            lungeX = -p * 0.055f;
-            hopY = p * 0.018f;
+            EvaluateDefenderPose(nt, coordinatedExchangeIndex, out targetLeftUpper, out targetLeftLower, out targetRightUpper, out targetRightLower, out targetTorsoSway, out targetForwardLunge, out targetHopY);
         }
-        else if (cycleTime < 1.10f) // Defensive Dodge & Duck
+
+        // Smoothly interpolate toward target angles/position so role swaps and phase transitions feel fluid
+        float armBlend = 1f - Mathf.Exp(-24f * dt);
+        float moveBlend = 1f - Mathf.Exp(-16f * dt);
+
+        smoothLeftUpper = Mathf.Lerp(smoothLeftUpper, targetLeftUpper, armBlend);
+        smoothLeftLower = Mathf.Lerp(smoothLeftLower, targetLeftLower, armBlend);
+        smoothRightUpper = Mathf.Lerp(smoothRightUpper, targetRightUpper, armBlend);
+        smoothRightLower = Mathf.Lerp(smoothRightLower, targetRightLower, armBlend);
+        smoothTorsoSway = Mathf.Lerp(smoothTorsoSway, targetTorsoSway, armBlend);
+        smoothForwardLunge = Mathf.Lerp(smoothForwardLunge, targetForwardLunge, moveBlend);
+        smoothHopY = Mathf.Lerp(smoothHopY, targetHopY, moveBlend);
+
+        // Decay defender hit reaction recoil
+        Vector3 recoilOffset = Vector3.zero;
+        float recoilSway = 0f;
+        if (hitRecoilTimer > 0f)
         {
-            float p = (cycleTime - 0.70f) / 0.40f;
-            float dodgePhase = Mathf.Sin(p * Mathf.PI);
-
-            lungeX = dodgePhase * 0.085f;
-            hopY = -dodgePhase * 0.06f;
-            torsoSway = -dodgePhase * 11f;
-
-            leftUpperAngle = 25f + dodgePhase * 15f;
-            leftLowerAngle = 75f;
-
-            rightUpperAngle = 25f + dodgePhase * 15f;
-            rightLowerAngle = 75f;
-        }
-        else // Strike 4: Uppercut / Rising Finisher
-        {
-            float p = Mathf.Sin(((cycleTime - 1.10f) / 0.50f) * Mathf.PI);
-            rightUpperAngle = Mathf.Lerp(15f, 88f, p);
-            rightLowerAngle = Mathf.Lerp(45f, 12f, p);
-
-            leftUpperAngle = 20f;
-            leftLowerAngle = 60f;
-
-            torsoSway = -p * 11f;
-            lungeX = -p * 0.10f;
-            hopY = p * 0.05f;
+            hitRecoilTimer = Mathf.Max(0f, hitRecoilTimer - dt);
+            float recoilPhase = Mathf.Sin((hitRecoilTimer / hitRecoilDuration) * Mathf.PI);
+            recoilOffset = hitRecoilLocalDir * (hitRecoilAmount * recoilPhase);
+            recoilSway = hitRecoilTilt * recoilPhase;
         }
 
         // Torso rotation in 2D plane (Z axis)
         if (torso != null)
         {
-            torso.localRotation = torsoRest * Quaternion.Euler(0f, 0f, torsoSway);
+            torso.localRotation = torsoRest * Quaternion.Euler(0f, 0f, smoothTorsoSway + recoilSway);
         }
 
-        // Position offset: lunge in profile (X) and hop/duck (Y)
-        transform.localPosition = modelBaseLocalPos + new Vector3(lungeX, hopY, 0f);
+        // Position offset: scale-aware lunge directly toward/away from opponent + vertical puppet bounce/flight + hit recoil
+        float localScaleRef = Mathf.Max(0.05f, Mathf.Abs(transform.localScale.y));
+        Vector3 localForward = GetLocalDirectionToOpponent();
+        transform.localPosition = modelBaseLocalPos
+            + localForward * (smoothForwardLunge * localScaleRef)
+            + new Vector3(0f, smoothHopY * localScaleRef, 0f)
+            + recoilOffset;
 
         // Apply authentic 2D profile rotations to arms (rotation around Z axis in-plane)
-        // Upper arm lifts/punches forward towards opponent (-X); elbow flexes inward
         if (leftUpperArm != null)
         {
-            leftUpperArm.localRotation = leftUpperRest * Quaternion.Euler(0f, 0f, -leftUpperAngle);
+            leftUpperArm.localRotation = leftUpperRest * Quaternion.Euler(0f, 0f, -smoothLeftUpper);
         }
         if (leftLowerArm != null)
         {
-            leftLowerArm.localRotation = leftLowerRest * Quaternion.Euler(0f, 0f, leftLowerAngle);
+            leftLowerArm.localRotation = leftLowerRest * Quaternion.Euler(0f, 0f, smoothLeftLower);
         }
 
         if (rightUpperArm != null)
         {
-            rightUpperArm.localRotation = rightUpperRest * Quaternion.Euler(0f, 0f, rightUpperAngle);
+            rightUpperArm.localRotation = rightUpperRest * Quaternion.Euler(0f, 0f, smoothRightUpper);
         }
         if (rightLowerArm != null)
         {
-            rightLowerArm.localRotation = rightLowerRest * Quaternion.Euler(0f, 0f, -rightLowerAngle);
+            rightLowerArm.localRotation = rightLowerRest * Quaternion.Euler(0f, 0f, -smoothRightLower);
         }
+    }
+
+    private static void EvaluateAttackerPose(
+        float nt,
+        out float leftUpper, out float leftLower,
+        out float rightUpper, out float rightLower,
+        out float torsoSway, out float forwardLunge, out float hopY)
+    {
+        if (nt < 0.10f) // Kuda-Kuda Coil & Windup
+        {
+            float p = Mathf.Sin((nt / 0.10f) * Mathf.PI * 0.5f);
+            leftUpper = Mathf.Lerp(20f, 44f, p);
+            leftLower = Mathf.Lerp(58f, 70f, p);
+            rightUpper = Mathf.Lerp(18f, -14f, p);
+            rightLower = Mathf.Lerp(58f, 82f, p);
+            torsoSway = -6f * p;
+            forwardLunge = -0.06f * p;
+            hopY = 0.03f * p;
+        }
+        else if (nt < 0.26f) // Strike 1: Sabetan Snap Jab + Arch Hop
+        {
+            float p = Mathf.Sin(((nt - 0.10f) / 0.16f) * Mathf.PI);
+            leftUpper = Mathf.Lerp(36f, 86f, p);
+            leftLower = Mathf.Lerp(68f, 6f, p);
+            rightUpper = 8f;
+            rightLower = 74f;
+            torsoSway = p * 9f;
+            forwardLunge = Mathf.Lerp(0.02f, 0.17f, p);
+            hopY = p * 0.055f;
+        }
+        else if (nt < 0.42f) // Strike 2: Double-Whip Rear Cross
+        {
+            float p = Mathf.Sin(((nt - 0.26f) / 0.16f) * Mathf.PI);
+            rightUpper = Mathf.Lerp(14f, 88f, p);
+            rightLower = Mathf.Lerp(72f, 5f, p);
+            leftUpper = 24f;
+            leftLower = 72f;
+            torsoSway = p * 11f;
+            forwardLunge = Mathf.Lerp(0.05f, 0.19f, p);
+            hopY = p * 0.045f;
+        }
+        else if (nt < 0.64f) // Strike 3: Acrobatic Flying Leap & Overhead/Uppercut Smash
+        {
+            float seg = (nt - 0.42f) / 0.22f;
+            if (seg < 0.35f) // Soar upward & coil overhead
+            {
+                float upP = seg / 0.35f;
+                rightUpper = Mathf.Lerp(24f, 114f, upP);
+                rightLower = Mathf.Lerp(65f, 38f, upP);
+                leftUpper = Mathf.Lerp(22f, 58f, upP);
+                leftLower = 68f;
+                torsoSway = Mathf.Lerp(0f, -9f, upP);
+                forwardLunge = Mathf.Lerp(0.04f, 0.10f, upP);
+                hopY = Mathf.Sin(upP * Mathf.PI * 0.5f) * 0.17f;
+            }
+            else // Slam downward & forward into heavy clash
+            {
+                float slamP = (seg - 0.35f) / 0.65f;
+                float snap = Mathf.Sin(Mathf.Min(1f, slamP * 1.35f) * Mathf.PI);
+                rightUpper = Mathf.Lerp(114f, 82f, slamP);
+                rightLower = Mathf.Lerp(38f, 10f, snap);
+                leftUpper = 30f;
+                leftLower = 66f;
+                torsoSway = Mathf.Lerp(-6f, 14f, snap);
+                forwardLunge = Mathf.Lerp(0.10f, 0.23f, snap);
+                hopY = Mathf.Lerp(0.17f, 0.01f, slamP);
+            }
+        }
+        else if (nt < 0.80f) // Strike 4: Follow-Up Rapid Hook
+        {
+            float p = Mathf.Sin(((nt - 0.64f) / 0.16f) * Mathf.PI);
+            leftUpper = Mathf.Lerp(22f, 76f, p);
+            leftLower = Mathf.Lerp(68f, 44f, p);
+            rightUpper = 24f;
+            rightLower = 68f;
+            torsoSway = p * 10f;
+            forwardLunge = Mathf.Lerp(0.04f, 0.14f, p);
+            hopY = p * 0.035f;
+        }
+        else // Tancep Spring-Back & Proud Ready Stance before swapping to Defender
+        {
+            float seg = (nt - 0.80f) / 0.20f;
+            float arc = Mathf.Sin(seg * Mathf.PI);
+            leftUpper = Mathf.Lerp(34f, 32f, seg);
+            leftLower = Mathf.Lerp(62f, 78f, seg);
+            rightUpper = Mathf.Lerp(20f, 24f, seg);
+            rightLower = Mathf.Lerp(62f, 76f, seg);
+            torsoSway = Mathf.Lerp(4f, -3f, seg);
+            forwardLunge = Mathf.Lerp(0.08f, -0.02f, seg);
+            hopY = arc * 0.07f;
+        }
+    }
+
+    private static void EvaluateDefenderPose(
+        float nt, int exchangeIndex,
+        out float leftUpper, out float leftLower,
+        out float rightUpper, out float rightLower,
+        out float torsoSway, out float forwardLunge, out float hopY)
+    {
+        bool slipStrike1 = (exchangeIndex % 3 == 1);
+        bool parryStrike4 = (exchangeIndex % 2 == 0);
+
+        // Subtle rhythmic Javanese pencak/tangkisan footwork bob
+        float guardPulse = Mathf.Sin(nt * Mathf.PI * 6f) * 0.012f;
+
+        if (slipStrike1 && nt >= 0.10f && nt <= 0.26f) // Quick Endha Back-Slip against Strike 1
+        {
+            float p = Mathf.Sin(((nt - 0.10f) / 0.16f) * Mathf.PI);
+            leftUpper = 38f + p * 14f;
+            leftLower = 82f;
+            rightUpper = 24f + p * 10f;
+            rightLower = 78f;
+            torsoSway = -15f * p;
+            forwardLunge = -0.11f * p;
+            hopY = -0.03f * p;
+        }
+        else if (!slipStrike1 && nt >= 0.25f && nt <= 0.42f) // Low Endha Duck under Strike 2
+        {
+            float p = Mathf.Sin(((nt - 0.25f) / 0.17f) * Mathf.PI);
+            leftUpper = 42f + p * 16f;
+            leftLower = 84f;
+            rightUpper = 28f + p * 12f;
+            rightLower = 80f;
+            torsoSway = -16f * p;
+            forwardLunge = -0.10f * p;
+            hopY = -0.095f * p;
+        }
+        else if (nt >= 0.43f && nt <= 0.64f) // High Cross-Arm Tangkisan Brace against Flying Smash
+        {
+            float p = Mathf.Sin(((nt - 0.43f) / 0.21f) * Mathf.PI);
+            leftUpper = Mathf.Lerp(36f, 54f, p);
+            leftLower = 86f;
+            rightUpper = Mathf.Lerp(26f, 46f, p);
+            rightLower = 84f;
+            torsoSway = -6f - p * 4f;
+            forwardLunge = -0.04f - p * 0.03f;
+            hopY = -0.03f * p;
+        }
+        else if (parryStrike4 && nt >= 0.64f && nt <= 0.80f) // Sharp Forearm Parry & Check against Strike 4
+        {
+            float p = Mathf.Sin(((nt - 0.64f) / 0.16f) * Mathf.PI);
+            leftUpper = Mathf.Lerp(34f, 64f, p);
+            leftLower = Mathf.Lerp(78f, 66f, p);
+            rightUpper = 28f;
+            rightLower = 76f;
+            torsoSway = p * 5f;
+            forwardLunge = Mathf.Lerp(-0.03f, 0.05f, p);
+            hopY = p * 0.025f;
+        }
+        else if (nt > 0.80f) // Coiling forward into Kuda-Kuda ready to become the next Attacker
+        {
+            float seg = (nt - 0.80f) / 0.20f;
+            float arc = Mathf.Sin(seg * Mathf.PI);
+            leftUpper = Mathf.Lerp(36f, 38f, seg);
+            leftLower = Mathf.Lerp(80f, 68f, seg);
+            rightUpper = Mathf.Lerp(26f, -8f, seg);
+            rightLower = Mathf.Lerp(78f, 80f, seg);
+            torsoSway = Mathf.Lerp(-5f, -4f, seg);
+            forwardLunge = Mathf.Lerp(-0.04f, 0.02f, seg);
+            hopY = arc * 0.045f;
+        }
+        else // Alert Tangkisan Guard Stance
+        {
+            leftUpper = 36f;
+            leftLower = 82f;
+            rightUpper = 24f;
+            rightLower = 78f;
+            torsoSway = -4f;
+            forwardLunge = -0.03f;
+            hopY = guardPulse;
+        }
+    }
+
+    private Vector3 GetLocalDirectionToOpponent()
+    {
+        if (combatOpponent == null || transform.parent == null)
+        {
+            return Vector3.right;
+        }
+
+        Vector3 baseWorld = transform.parent.TransformPoint(modelBaseLocalPos);
+        Vector3 cardUp = transform.parent.up.sqrMagnitude > 0.001f ? transform.parent.up.normalized : Vector3.up;
+        Vector3 toOtherWorld = Vector3.ProjectOnPlane(combatOpponent.position - baseWorld, cardUp);
+        if (toOtherWorld.sqrMagnitude < 0.0001f)
+        {
+            return Vector3.right;
+        }
+
+        Vector3 localDir = transform.parent.InverseTransformDirection(toOtherWorld.normalized);
+        localDir.y = 0f;
+        return localDir.sqrMagnitude > 0.0001f ? localDir.normalized : Vector3.right;
+    }
+
+    private static bool CrossedCyclePeak(float prevTime, float currTime, float peakTime)
+    {
+        if (currTime >= prevTime)
+        {
+            return prevTime < peakTime && currTime >= peakTime;
+        }
+        return prevTime < peakTime || currTime >= peakTime;
+    }
+
+    private void EvaluateStrikeImpact(bool useLeftArm, bool isHeavy, float verticalImpactBias)
+    {
+        if (combatOpponent == null || !combatOpponent.gameObject.activeInHierarchy) return;
+
+        WayangPuppetAnimator oppAnim = combatOpponent.GetComponent<WayangPuppetAnimator>();
+        Vector3 attackerChest = GetChestWorldPosition();
+        Vector3 targetChest = oppAnim != null ? oppAnim.GetChestWorldPosition() : combatOpponent.position;
+
+        float selfScale = Mathf.Max(0.05f, Mathf.Abs(transform.lossyScale.y));
+        float oppScale = Mathf.Max(0.05f, Mathf.Abs(combatOpponent.lossyScale.y));
+        float avgScale = (selfScale + oppScale) * 0.5f;
+
+        Vector3 fistPos = GetStrikeFistWorldPosition(useLeftArm, attackerChest, selfScale);
+        float charDist = Vector3.Distance(attackerChest, targetChest);
+        float fistDist = Vector3.Distance(fistPos, targetChest);
+
+        // Scale-aware reach check (works across MainARScene 0.1x and ZapparARScene 1.0x)
+        bool withinReach = strikeReachMultiplier <= 0f
+            || charDist <= strikeReachMultiplier * avgScale
+            || fistDist <= (strikeReachMultiplier * 0.74f) * avgScale;
+        if (!withinReach || (oppAnim != null && oppAnim.IsDodging))
+        {
+            if (ARAudioManager.Instance != null)
+            {
+                ARAudioManager.Instance.PlayPunchWhoosh();
+            }
+            return;
+        }
+
+        Vector3 hitDir = targetChest - attackerChest;
+        if (hitDir.sqrMagnitude < 0.0001f) hitDir = transform.right;
+        hitDir.Normalize();
+
+        Vector3 impactPos = Vector3.Lerp(targetChest, fistPos, 0.30f);
+        impactPos += Vector3.up * (verticalImpactBias * avgScale);
+
+        // Nudge slightly toward camera so burst isn't occluded behind flat 2D puppet planes
+        Transform cam = FaceCamera.MainCameraTransform;
+        if (cam == null && Camera.main != null) cam = Camera.main.transform;
+        if (cam != null)
+        {
+            impactPos -= cam.forward * (0.08f * avgScale);
+        }
+
+        WayangCombatVFX.PlayHitEffect(impactPos, hitDir, avgScale, isHeavy);
+
+        if (ARAudioManager.Instance != null)
+        {
+            ARAudioManager.Instance.PlayPunchHit(isHeavy);
+        }
+
+        if (oppAnim != null)
+        {
+            oppAnim.TriggerHitReaction(hitDir, isHeavy);
+        }
+    }
+
+    private Vector3 GetStrikeFistWorldPosition(bool useLeftArm, Vector3 fallbackChest, float selfScale)
+    {
+        Transform arm = useLeftArm
+            ? (leftLowerArm != null ? leftLowerArm : (leftUpperArm != null ? leftUpperArm : (rightLowerArm != null ? rightLowerArm : rightUpperArm)))
+            : (rightLowerArm != null ? rightLowerArm : (rightUpperArm != null ? rightUpperArm : (leftLowerArm != null ? leftLowerArm : leftUpperArm)));
+
+        if (arm == null) return fallbackChest;
+        return arm.position + arm.up * (0.38f * selfScale);
     }
 
     /// <summary>
@@ -349,46 +724,120 @@ public class WayangPuppetAnimator : MonoBehaviour
 
     private void UpdateCelebrating(float dt)
     {
-        // Good / neutral relationship: joyful, rhythmic jumping with smooth, cheerful arm gestures
-        float jumpRate = 4.2f; // Relaxed, bouncy rhythm
-        float jumpWave = Mathf.Abs(Mathf.Sin(actionTime * jumpRate));
-        float jumpHeight = jumpWave * 0.08f; // Joyful hop
-        
-        // Base position accounts for stationary approach offset plus hop
-        transform.localPosition = modelBaseLocalPos + approachOffset + new Vector3(0f, jumpHeight, 0f);
+        // Authentic Javanese Wayang Kulit / Tari Bambangan celebratory dance (Beksan & Srisig):
+        // Flowing asymmetrical arm sweeps, respectful Sembah greeting bow, and light rhythmic puppet hops.
+        float danceDuration = 3.2f;
+        float phaseOffset = (attackSeed % 1f) * 0.35f;
+        float danceTime = (actionTime + phaseOffset) % danceDuration;
+        float nt = danceTime / danceDuration;
 
-        // Smooth, friendly wave & cheer gestures (no erratic vibrating or crazy windmilling)
-        float waveTime = actionTime * 4.5f;
-        float leftWave = Mathf.Sin(waveTime) * 28f + 12f;
-        float rightWave = Mathf.Sin(waveTime + Mathf.PI * 0.8f) * 28f + 12f;
+        float targetLeftUpper;
+        float targetLeftLower;
+        float targetRightUpper;
+        float targetRightLower;
+        float targetTorsoSway;
+        float targetSwayForward;
+        float targetHopY;
 
-        // Elbows have natural, gentle bend that flexes with the bounce
-        float leftElbow = 28f + Mathf.Sin(waveTime * 1.2f) * 16f;
-        float rightElbow = 28f + Mathf.Sin(waveTime * 1.2f + Mathf.PI * 0.8f) * 16f;
+        if (nt < 0.25f) // Beat 1: Graceful Sembah Greeting & Gentle Rise
+        {
+            float seg = nt / 0.25f;
+            float arch = Mathf.Sin(seg * Mathf.PI);
+            targetLeftUpper = Mathf.Lerp(24f, 48f, arch);
+            targetLeftLower = Mathf.Lerp(56f, 76f, arch);
+            targetRightUpper = Mathf.Lerp(24f, 48f, arch);
+            targetRightLower = Mathf.Lerp(56f, 76f, arch);
+            targetTorsoSway = arch * 7f; // Gentle bow forward
+            targetSwayForward = arch * 0.04f;
+            targetHopY = Mathf.Abs(Mathf.Sin(seg * Mathf.PI * 2f)) * 0.045f;
+        }
+        else if (nt < 0.55f) // Beat 2: Left High Ngrayung Sweep + Srisig Double-Step
+        {
+            float seg = (nt - 0.25f) / 0.30f;
+            float arch = Mathf.Sin(seg * Mathf.PI);
+            targetLeftUpper = Mathf.Lerp(26f, 74f, arch);
+            targetLeftLower = Mathf.Lerp(60f, 18f, arch);
+            targetRightUpper = Mathf.Lerp(22f, 16f, arch);
+            targetRightLower = Mathf.Lerp(56f, 74f, arch);
+            targetTorsoSway = -arch * 6f;
+            targetSwayForward = Mathf.Sin(seg * Mathf.PI * 2f) * 0.035f;
+            targetHopY = Mathf.Abs(Mathf.Sin(seg * Mathf.PI * 2f)) * 0.075f;
+        }
+        else if (nt < 0.82f) // Beat 3: Right High Sweep + Joyful Leap
+        {
+            float seg = (nt - 0.55f) / 0.27f;
+            float arch = Mathf.Sin(seg * Mathf.PI);
+            targetRightUpper = Mathf.Lerp(24f, 76f, arch);
+            targetRightLower = Mathf.Lerp(60f, 16f, arch);
+            targetLeftUpper = Mathf.Lerp(22f, 18f, arch);
+            targetLeftLower = Mathf.Lerp(58f, 76f, arch);
+            targetTorsoSway = arch * 5f;
+            targetSwayForward = -Mathf.Sin(seg * Mathf.PI * 2f) * 0.035f;
+            targetHopY = arch * 0.11f; // Joyful celebratory lift
+        }
+        else // Beat 4: Harmonious Double-Arm Flourish & Settle
+        {
+            float seg = (nt - 0.82f) / 0.18f;
+            float arch = Mathf.Sin(seg * Mathf.PI);
+            targetLeftUpper = Mathf.Lerp(24f, 52f, arch);
+            targetLeftLower = Mathf.Lerp(54f, 38f, arch);
+            targetRightUpper = Mathf.Lerp(24f, 52f, arch);
+            targetRightLower = Mathf.Lerp(54f, 38f, arch);
+            targetTorsoSway = Mathf.Sin(seg * Mathf.PI * 2f) * 4f;
+            targetSwayForward = 0f;
+            targetHopY = Mathf.Abs(Mathf.Sin(seg * Mathf.PI * 2f)) * 0.05f;
+        }
 
-        // Slight cheerful torso sway
+        // Single-arm rigs (e.g. Rahwana) mirror left-arm sweeps onto the active right arm
+        if (leftUpperArm == null && leftLowerArm == null && (rightUpperArm != null || rightLowerArm != null))
+        {
+            if (nt >= 0.25f && nt < 0.55f)
+            {
+                targetRightUpper = targetLeftUpper;
+                targetRightLower = targetLeftLower;
+            }
+        }
+
+        float armBlend = 1f - Mathf.Exp(-12f * dt);
+        float moveBlend = 1f - Mathf.Exp(-10f * dt);
+
+        smoothLeftUpper = Mathf.Lerp(smoothLeftUpper, targetLeftUpper, armBlend);
+        smoothLeftLower = Mathf.Lerp(smoothLeftLower, targetLeftLower, armBlend);
+        smoothRightUpper = Mathf.Lerp(smoothRightUpper, targetRightUpper, armBlend);
+        smoothRightLower = Mathf.Lerp(smoothRightLower, targetRightLower, armBlend);
+        smoothTorsoSway = Mathf.Lerp(smoothTorsoSway, targetTorsoSway, armBlend);
+        smoothForwardLunge = Mathf.Lerp(smoothForwardLunge, targetSwayForward, moveBlend);
+        smoothHopY = Mathf.Lerp(smoothHopY, targetHopY, moveBlend);
+
+        float localScaleRef = Mathf.Max(0.05f, Mathf.Abs(transform.localScale.y));
+        Vector3 localForward = GetLocalDirectionToOpponent();
+
+        transform.localPosition = modelBaseLocalPos
+            + approachOffset
+            + localForward * (smoothForwardLunge * localScaleRef)
+            + new Vector3(0f, smoothHopY * localScaleRef, 0f);
+
         if (torso != null)
         {
-            float sway = Mathf.Sin(waveTime * 0.5f) * 4f;
-            torso.localRotation = torsoRest * Quaternion.Euler(0f, 0f, sway);
+            torso.localRotation = torsoRest * Quaternion.Euler(0f, 0f, smoothTorsoSway);
         }
 
         if (leftUpperArm != null)
         {
-            leftUpperArm.localRotation = leftUpperRest * Quaternion.Euler(0f, 0f, -leftWave);
+            leftUpperArm.localRotation = leftUpperRest * Quaternion.Euler(0f, 0f, -smoothLeftUpper);
         }
         if (leftLowerArm != null)
         {
-            leftLowerArm.localRotation = leftLowerRest * Quaternion.Euler(0f, 0f, Mathf.Clamp(leftElbow, 10f, 75f));
+            leftLowerArm.localRotation = leftLowerRest * Quaternion.Euler(0f, 0f, Mathf.Clamp(smoothLeftLower, 10f, 82f));
         }
 
         if (rightUpperArm != null)
         {
-            rightUpperArm.localRotation = rightUpperRest * Quaternion.Euler(0f, 0f, rightWave);
+            rightUpperArm.localRotation = rightUpperRest * Quaternion.Euler(0f, 0f, smoothRightUpper);
         }
         if (rightLowerArm != null)
         {
-            rightLowerArm.localRotation = rightLowerRest * Quaternion.Euler(0f, 0f, -Mathf.Clamp(rightElbow, 10f, 75f));
+            rightLowerArm.localRotation = rightLowerRest * Quaternion.Euler(0f, 0f, -Mathf.Clamp(smoothRightLower, 10f, 82f));
         }
     }
 

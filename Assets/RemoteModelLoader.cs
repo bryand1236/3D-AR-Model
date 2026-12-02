@@ -30,7 +30,7 @@ public class RemoteModelLoader : MonoBehaviour
     public Transform mountPoint;
 
     [Tooltip("Local position offset relative to mountPoint.")]
-    public Vector3 localPositionOffset = new Vector3(0, 0.071f, 0);
+    public Vector3 localPositionOffset = Vector3.zero;
 
     [Tooltip("Local scale of the instantiated model.")]
     public Vector3 localScale = new Vector3(0.1f, 0.1f, 0.1f);
@@ -417,11 +417,53 @@ public class RemoteModelLoader : MonoBehaviour
     {
         if (instantiatedModel == null) return;
 
-        instantiatedModel.transform.localPosition = localPositionOffset;
+        Vector3 targetPos = localPositionOffset;
+        if (targetPos == Vector3.zero && mountPoint != null && !string.Equals(characterName, "Wawa", StringComparison.OrdinalIgnoreCase))
+        {
+            Transform card3D = mountPoint.Find("3D Card");
+            if (card3D != null)
+            {
+                targetPos.y = card3D.localPosition.y + (card3D.localScale.y * 0.5f);
+            }
+        }
+
+        instantiatedModel.transform.localPosition = targetPos;
         instantiatedModel.transform.localEulerAngles = localRotation;
         instantiatedModel.transform.localScale = localScale;
 
         AlignOrigin(instantiatedModel);
+
+        Renderer[] renderers = instantiatedModel.GetComponentsInChildren<Renderer>(true);
+
+        // Fit BoxCollider BEFORE SmoothCardReveal zeroes localScale on OnEnable()
+        BoxCollider box = instantiatedModel.GetComponent<BoxCollider>();
+        if (box == null)
+        {
+            box = instantiatedModel.AddComponent<BoxCollider>();
+            if (renderers.Length > 0)
+            {
+                Bounds b = renderers[0].bounds;
+                for (int i = 1; i < renderers.Length; i++)
+                {
+                    b.Encapsulate(renderers[i].bounds);
+                }
+                box.center = instantiatedModel.transform.InverseTransformPoint(b.center);
+                Vector3 lossy = instantiatedModel.transform.lossyScale;
+                Vector3 fittedSize = new Vector3(
+                    lossy.x != 0f ? Mathf.Abs(b.size.x / lossy.x) : 1f,
+                    lossy.y != 0f ? Mathf.Abs(b.size.y / lossy.y) : 1f,
+                    lossy.z != 0f ? Mathf.Abs(b.size.z / lossy.z) : 1f);
+                box.size = new Vector3(
+                    Mathf.Max(fittedSize.x, 1.1f),
+                    Mathf.Max(fittedSize.y, 2.0f),
+                    Mathf.Max(fittedSize.z, 0.6f));
+            }
+            else
+            {
+                box.center = Vector3.zero;
+                box.size = new Vector3(1.1f, 2.0f, 0.6f);
+            }
+        }
 
         // Auto-add RotateOnDrag for interactive rotation
         RotateOnDrag rod = instantiatedModel.GetComponent<RotateOnDrag>();
@@ -448,26 +490,6 @@ public class RemoteModelLoader : MonoBehaviour
         }
         puppetAnim.Initialize(characterName);
 
-        Renderer[] renderers = instantiatedModel.GetComponentsInChildren<Renderer>(true);
-
-        // Auto-fit BoxCollider for raycasting and touch interaction
-        BoxCollider box = instantiatedModel.GetComponent<BoxCollider>();
-        if (box == null)
-        {
-            box = instantiatedModel.AddComponent<BoxCollider>();
-            if (renderers.Length > 0)
-            {
-                Bounds b = renderers[0].bounds;
-                for (int i = 1; i < renderers.Length; i++)
-                {
-                    b.Encapsulate(renderers[i].bounds);
-                }
-                box.center = instantiatedModel.transform.InverseTransformPoint(b.center);
-                Vector3 size = instantiatedModel.transform.InverseTransformVector(b.size);
-                box.size = new Vector3(Mathf.Abs(size.x), Mathf.Abs(size.y), Mathf.Abs(size.z));
-            }
-        }
-
         // Validate and repair materials to prevent missing shader (pink/magenta model) on device
         ValidateAndRepairMaterials(renderers);
 
@@ -491,8 +513,8 @@ public class RemoteModelLoader : MonoBehaviour
     }
 
     /// <summary>
-    /// Aligns Wayang origins to their feet, except Arjuna, whose origin is centered vertically.
-    /// Shifts all immediate children so the selected origin is at local Y = 0.
+    /// Aligns all Wayang model origins to start at the feet (lowest point of geometry at Y = 0 in model root space).
+    /// Shifts all immediate children by -lowestLocalY so the model stands cleanly on the 3D card surface.
     /// </summary>
     private void AlignOrigin(GameObject rootModel)
     {
@@ -529,16 +551,17 @@ public class RemoteModelLoader : MonoBehaviour
                     lowestLocalY = rootLocalPoint.y;
                 }
                 if (rootLocalPoint.y > highestLocalY)
+                {
                     highestLocalY = rootLocalPoint.y;
+                }
                 foundVertex = true;
             }
         }
 
         if (!foundVertex) return;
 
-        bool centerOrigin = string.Equals(characterName, "Arjuna", StringComparison.OrdinalIgnoreCase);
-        float originY = centerOrigin ? (lowestLocalY + highestLocalY) * 0.5f : lowestLocalY;
-        float yShift = -originY;
+        // Shift root children so feet rest at local Y = 0
+        float yShift = -lowestLocalY;
         if (Mathf.Abs(yShift) > 0.001f)
         {
             int childCount = rootModel.transform.childCount;
@@ -547,17 +570,7 @@ public class RemoteModelLoader : MonoBehaviour
                 Transform child = rootModel.transform.GetChild(i);
                 child.localPosition += new Vector3(0f, yShift, 0f);
             }
-            string originDescription = centerOrigin ? "center" : "feet";
-            Debug.Log($"[RemoteModelLoader] Aligned {originDescription} origin for '{characterName}': shifted children by Y {yShift:F4}");
-        }
-
-        if (centerOrigin)
-        {
-            float halfHeight = (highestLocalY - lowestLocalY) * 0.5f;
-            float rootScaleY = Mathf.Abs(rootModel.transform.localScale.y);
-            Vector3 position = rootModel.transform.localPosition;
-            position.y += halfHeight * rootScaleY;
-            rootModel.transform.localPosition = position;
+            Debug.Log($"[RemoteModelLoader] Aligned feet origin for '{characterName}': shifted children by Y {yShift:F4}");
         }
     }
 
