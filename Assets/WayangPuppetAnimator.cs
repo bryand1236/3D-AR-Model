@@ -11,7 +11,18 @@ public class WayangPuppetAnimator : MonoBehaviour
     {
         NormalInertia, // Standard loose 2D physics / inertia
         Fighting,      // Bad relationship: rapidly punch and strike at the opponent
-        Celebrating    // Good / neutral relationship: jump happily and wildly flail arms
+        Celebrating,   // Good / neutral relationship: jump happily and wildly flail arms
+        Cutscene,      // Pre-fight challenge & acceptance cutscene
+        Victory,       // Duel winner triumphant pose
+        Defeat         // Duel loser KO collapse pose
+    }
+
+    public enum CutscenePose
+    {
+        Challenge,     // Antagonist steps forward with bold boasting gesture
+        WatchReady,    // Protagonist holds calm composed warrior stance
+        Accept,        // Protagonist performs Sembah / salute and accepts the challenge
+        Coiled         // Coiled Kuda-Kuda crouch right before the opening strike
     }
 
     [Header("Interaction State")]
@@ -81,7 +92,16 @@ public class WayangPuppetAnimator : MonoBehaviour
     private float coordinatedExchangeTime = 0f;
     private float coordinatedExchangeDuration = 2.4f;
     private int coordinatedExchangeIndex = 0;
-    private float strikeReachMultiplier = 3.8f;
+    private float strikeReachMultiplier = 5.5f;
+
+    // Combat HP tracking
+    public const float MaxCombatHp = 100f;
+    public float CurrentHp { get; private set; } = MaxCombatHp;
+    private float stateElapsed = 0f;
+
+    // Cutscene pose state
+    private CutscenePose activeCutscenePose = CutscenePose.WatchReady;
+    private float cutscenePhaseProgress = 0f;
 
     // Smoothed combat pose channels for fluid phase & role transitions
     private float smoothLeftUpper = 15f;
@@ -140,6 +160,7 @@ public class WayangPuppetAnimator : MonoBehaviour
         if (currentInteraction != state)
         {
             currentInteraction = state;
+            stateElapsed = 0f;
             hasPrevCycleTime = false;
             if (state != InteractionState.Fighting)
             {
@@ -157,6 +178,18 @@ public class WayangPuppetAnimator : MonoBehaviour
         }
     }
 
+    public void ResetCombatHp()
+    {
+        CurrentHp = MaxCombatHp;
+        hitRecoilTimer = 0f;
+        hasPrevCycleTime = false;
+    }
+
+    public void ApplyCombatDamage(float damage)
+    {
+        CurrentHp = Mathf.Max(0f, CurrentHp - Mathf.Max(0f, damage));
+    }
+
     /// <summary>
     /// Synchronizes turn-based Attacker vs Defender roles and exchange timing with the partner.
     /// </summary>
@@ -169,6 +202,19 @@ public class WayangPuppetAnimator : MonoBehaviour
         coordinatedExchangeIndex = exchangeIndex;
         strikeReachMultiplier = reachMultiplier;
         combatOpponent = opponent;
+    }
+
+    /// <summary>
+    /// Sets the dramatic pre-fight cutscene pose and normalized progress (0..1).
+    /// </summary>
+    public void SetCutsceneState(CutscenePose pose, float phaseProgress, Transform opponent)
+    {
+        activeCutscenePose = pose;
+        cutscenePhaseProgress = Mathf.Clamp01(phaseProgress);
+        combatOpponent = opponent;
+        currentInteraction = InteractionState.Cutscene;
+        hasCoordinatedDuel = false;
+        hasPrevCycleTime = false;
     }
 
     /// <summary>
@@ -296,6 +342,7 @@ public class WayangPuppetAnimator : MonoBehaviour
         }
 
         actionTime += dt;
+        stateElapsed += dt;
 
         // Torso remains firmly locked at rest to prevent mesh stretching
         if (torso != null)
@@ -307,6 +354,18 @@ public class WayangPuppetAnimator : MonoBehaviour
         {
             UpdateFighting(dt);
         }
+        else if (currentInteraction == InteractionState.Cutscene)
+        {
+            UpdateCutscene(dt);
+        }
+        else if (currentInteraction == InteractionState.Victory)
+        {
+            UpdateVictory(dt);
+        }
+        else if (currentInteraction == InteractionState.Defeat)
+        {
+            UpdateDefeat(dt);
+        }
         else if (currentInteraction == InteractionState.Celebrating)
         {
             UpdateCelebrating(dt);
@@ -314,6 +373,205 @@ public class WayangPuppetAnimator : MonoBehaviour
         else
         {
             UpdateNormalInertia(dt);
+        }
+    }
+
+    private void UpdateVictory(float dt)
+    {
+        // Triumphant raised arms + proud warrior hops
+        float t = stateElapsed;
+        float cheerWave = Mathf.Sin(t * 5.5f);
+        float hop = Mathf.Abs(Mathf.Sin(t * 4.2f)) * 0.085f;
+
+        float targetLeftUpper = 78f + cheerWave * 10f;
+        float targetLeftLower = 24f + cheerWave * 8f;
+        float targetRightUpper = 112f + cheerWave * 12f;
+        float targetRightLower = 18f - cheerWave * 6f;
+        float targetTorsoSway = -6f + cheerWave * 3f;
+
+        ApplySmoothedPose(dt, targetLeftUpper, targetLeftLower, targetRightUpper, targetRightLower, targetTorsoSway, 0.04f, hop, 14f, 12f);
+    }
+
+    private void UpdateDefeat(float dt)
+    {
+        // Dramatic KO slump onto the card with limp arms
+        float settle = Mathf.Clamp01(stateElapsed / 0.45f);
+        float ease = 1f - Mathf.Pow(1f - settle, 3f);
+
+        float targetLeftUpper = Mathf.Lerp(24f, -26f, ease);
+        float targetLeftLower = Mathf.Lerp(55f, 18f, ease);
+        float targetRightUpper = Mathf.Lerp(24f, -26f, ease);
+        float targetRightLower = Mathf.Lerp(55f, 18f, ease);
+        float targetTorsoSway = Mathf.Lerp(-8f, -52f, ease);
+        float targetForwardLunge = Mathf.Lerp(0f, -0.16f, ease);
+        float targetHopY = Mathf.Lerp(0.02f, -0.08f, ease);
+
+        ApplySmoothedPose(dt, targetLeftUpper, targetLeftLower, targetRightUpper, targetRightLower, targetTorsoSway, targetForwardLunge, targetHopY, 10f, 9f);
+    }
+
+    private void ApplySmoothedPose(
+        float dt,
+        float targetLeftUpper, float targetLeftLower,
+        float targetRightUpper, float targetRightLower,
+        float targetTorsoSway, float targetForwardLunge, float targetHopY,
+        float armSpeed, float moveSpeed)
+    {
+        float armBlend = 1f - Mathf.Exp(-armSpeed * dt);
+        float moveBlend = 1f - Mathf.Exp(-moveSpeed * dt);
+
+        smoothLeftUpper = Mathf.Lerp(smoothLeftUpper, targetLeftUpper, armBlend);
+        smoothLeftLower = Mathf.Lerp(smoothLeftLower, targetLeftLower, armBlend);
+        smoothRightUpper = Mathf.Lerp(smoothRightUpper, targetRightUpper, armBlend);
+        smoothRightLower = Mathf.Lerp(smoothRightLower, targetRightLower, armBlend);
+        smoothTorsoSway = Mathf.Lerp(smoothTorsoSway, targetTorsoSway, armBlend);
+        smoothForwardLunge = Mathf.Lerp(smoothForwardLunge, targetForwardLunge, moveBlend);
+        smoothHopY = Mathf.Lerp(smoothHopY, targetHopY, moveBlend);
+
+        float localScaleRef = Mathf.Max(0.05f, Mathf.Abs(transform.localScale.y));
+        Vector3 localForward = GetLocalDirectionToOpponent();
+
+        transform.localPosition = modelBaseLocalPos
+            + localForward * (smoothForwardLunge * localScaleRef)
+            + new Vector3(0f, smoothHopY * localScaleRef, 0f);
+
+        if (torso != null)
+        {
+            torso.localRotation = torsoRest * Quaternion.Euler(0f, 0f, smoothTorsoSway);
+        }
+
+        if (leftUpperArm != null)
+        {
+            leftUpperArm.localRotation = leftUpperRest * Quaternion.Euler(0f, 0f, -smoothLeftUpper);
+        }
+        if (leftLowerArm != null)
+        {
+            leftLowerArm.localRotation = leftLowerRest * Quaternion.Euler(0f, 0f, smoothLeftLower);
+        }
+
+        if (rightUpperArm != null)
+        {
+            rightUpperArm.localRotation = rightUpperRest * Quaternion.Euler(0f, 0f, smoothRightUpper);
+        }
+        if (rightLowerArm != null)
+        {
+            rightLowerArm.localRotation = rightLowerRest * Quaternion.Euler(0f, 0f, -smoothRightLower);
+        }
+    }
+
+    private void UpdateCutscene(float dt)
+    {
+        float p = cutscenePhaseProgress;
+        float targetLeftUpper = 24f;
+        float targetLeftLower = 62f;
+        float targetRightUpper = 24f;
+        float targetRightLower = 62f;
+        float targetTorsoSway = 0f;
+        float targetForwardLunge = 0f;
+        float targetHopY = 0f;
+
+        if (activeCutscenePose == CutscenePose.Challenge)
+        {
+            // Antagonist boasts and points boldly toward the hero
+            float emphasis = Mathf.Sin(p * Mathf.PI * 2f) * 0.5f + 0.5f;
+            float rise = Mathf.Sin(Mathf.Min(1f, p * 1.4f) * Mathf.PI * 0.5f);
+            targetRightUpper = Mathf.Lerp(26f, 82f, rise) + emphasis * 8f;
+            targetRightLower = Mathf.Lerp(64f, 18f, rise);
+            targetLeftUpper = 38f + emphasis * 8f;
+            targetLeftLower = 74f;
+            targetTorsoSway = -8f * rise;
+            targetForwardLunge = 0.09f * rise;
+            targetHopY = Mathf.Abs(Mathf.Sin(p * Mathf.PI * 2f)) * 0.03f;
+        }
+        else if (activeCutscenePose == CutscenePose.WatchReady)
+        {
+            // Calm, composed satria stance sizing up the antagonist
+            float breathe = Mathf.Sin(p * Mathf.PI * 2f);
+            targetLeftUpper = 26f + breathe * 3f;
+            targetLeftLower = 68f;
+            targetRightUpper = 18f - breathe * 3f;
+            targetRightLower = 64f;
+            targetTorsoSway = -2f;
+            targetForwardLunge = -0.02f;
+            targetHopY = breathe * 0.01f;
+        }
+        else if (activeCutscenePose == CutscenePose.Accept)
+        {
+            // Dignified warrior Sembah bow then crisp Kuda-Kuda readiness
+            if (p < 0.45f)
+            {
+                float bow = Mathf.Sin((p / 0.45f) * Mathf.PI);
+                targetLeftUpper = Mathf.Lerp(24f, 54f, bow);
+                targetLeftLower = Mathf.Lerp(64f, 82f, bow);
+                targetRightUpper = Mathf.Lerp(22f, 54f, bow);
+                targetRightLower = Mathf.Lerp(64f, 82f, bow);
+                targetTorsoSway = 8f * bow;
+                targetForwardLunge = 0.02f;
+                targetHopY = 0.02f * bow;
+            }
+            else
+            {
+                float snap = Mathf.Sin(((p - 0.45f) / 0.55f) * Mathf.PI * 0.5f);
+                targetLeftUpper = Mathf.Lerp(28f, 44f, snap);
+                targetLeftLower = Mathf.Lerp(66f, 76f, snap);
+                targetRightUpper = Mathf.Lerp(24f, 34f, snap);
+                targetRightLower = Mathf.Lerp(66f, 78f, snap);
+                targetTorsoSway = 3f * snap;
+                targetForwardLunge = Mathf.Lerp(0.02f, 0.08f, snap);
+                targetHopY = Mathf.Sin(((p - 0.45f) / 0.55f) * Mathf.PI) * 0.055f;
+            }
+        }
+        else // CutscenePose.Coiled
+        {
+            // Intense Kuda-Kuda coil right before the opening Sabetan lunge
+            float coil = Mathf.Sin(p * Mathf.PI * 0.5f);
+            targetLeftUpper = Mathf.Lerp(32f, 44f, coil);
+            targetLeftLower = 74f;
+            targetRightUpper = Mathf.Lerp(24f, -12f, coil);
+            targetRightLower = 82f;
+            targetTorsoSway = -6f * coil;
+            targetForwardLunge = -0.05f * coil;
+            targetHopY = 0.025f * coil;
+        }
+
+        float armBlend = 1f - Mathf.Exp(-14f * dt);
+        float moveBlend = 1f - Mathf.Exp(-12f * dt);
+
+        smoothLeftUpper = Mathf.Lerp(smoothLeftUpper, targetLeftUpper, armBlend);
+        smoothLeftLower = Mathf.Lerp(smoothLeftLower, targetLeftLower, armBlend);
+        smoothRightUpper = Mathf.Lerp(smoothRightUpper, targetRightUpper, armBlend);
+        smoothRightLower = Mathf.Lerp(smoothRightLower, targetRightLower, armBlend);
+        smoothTorsoSway = Mathf.Lerp(smoothTorsoSway, targetTorsoSway, armBlend);
+        smoothForwardLunge = Mathf.Lerp(smoothForwardLunge, targetForwardLunge, moveBlend);
+        smoothHopY = Mathf.Lerp(smoothHopY, targetHopY, moveBlend);
+
+        float localScaleRef = Mathf.Max(0.05f, Mathf.Abs(transform.localScale.y));
+        Vector3 localForward = GetLocalDirectionToOpponent();
+
+        transform.localPosition = modelBaseLocalPos
+            + localForward * (smoothForwardLunge * localScaleRef)
+            + new Vector3(0f, smoothHopY * localScaleRef, 0f);
+
+        if (torso != null)
+        {
+            torso.localRotation = torsoRest * Quaternion.Euler(0f, 0f, smoothTorsoSway);
+        }
+
+        if (leftUpperArm != null)
+        {
+            leftUpperArm.localRotation = leftUpperRest * Quaternion.Euler(0f, 0f, -smoothLeftUpper);
+        }
+        if (leftLowerArm != null)
+        {
+            leftLowerArm.localRotation = leftLowerRest * Quaternion.Euler(0f, 0f, smoothLeftLower);
+        }
+
+        if (rightUpperArm != null)
+        {
+            rightUpperArm.localRotation = rightUpperRest * Quaternion.Euler(0f, 0f, smoothRightUpper);
+        }
+        if (rightLowerArm != null)
+        {
+            rightLowerArm.localRotation = rightLowerRest * Quaternion.Euler(0f, 0f, -smoothRightLower);
         }
     }
 
@@ -673,16 +931,25 @@ public class WayangPuppetAnimator : MonoBehaviour
             impactPos -= cam.forward * (0.08f * avgScale);
         }
 
-        WayangCombatVFX.PlayHitEffect(impactPos, hitDir, avgScale, isHeavy);
+        float damage = isHeavy ? Random.Range(21f, 29f) : Random.Range(12f, 18f);
+        bool isKnockout = false;
+        if (oppAnim != null)
+        {
+            oppAnim.ApplyCombatDamage(damage);
+            isKnockout = oppAnim.CurrentHp <= 0.01f;
+            oppAnim.TriggerHitReaction(hitDir, isHeavy || isKnockout);
+        }
+
+        WayangCombatVFX.PlayHitEffect(impactPos, hitDir, avgScale, isHeavy || isKnockout);
 
         if (ARAudioManager.Instance != null)
         {
-            ARAudioManager.Instance.PlayPunchHit(isHeavy);
+            ARAudioManager.Instance.PlayPunchHit(isHeavy || isKnockout);
         }
 
-        if (oppAnim != null)
+        if (oppAnim != null && WayangPairInteraction.Instance != null)
         {
-            oppAnim.TriggerHitReaction(hitDir, isHeavy);
+            WayangPairInteraction.Instance.ReportCombatHit(this, oppAnim);
         }
     }
 

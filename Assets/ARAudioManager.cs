@@ -61,20 +61,27 @@ public class ARAudioManager : MonoBehaviour
     [Range(0f, 1f)] public float combatLightHitVolume = 0.82f;
     [Range(0f, 1f)] public float combatHeavyHitVolume = 0.95f;
     [Range(0f, 1f)] public float combatWhooshVolume = 0.34f;
+    [Range(0f, 1f)] public float duelCueVolume = 0.85f;
 
     private AudioSource audioSource;
     private readonly Dictionary<string, AudioClip> characterClipCache = new Dictionary<string, AudioClip>(System.StringComparer.OrdinalIgnoreCase);
     private AudioClip[] lightHitClips;
     private AudioClip[] heavyHitClips;
     private AudioClip[] whooshClips;
+    private AudioClip duelChallengeClip;
+    private AudioClip duelAcceptClip;
+    private AudioClip duelStartClip;
+    private AudioClip duelVictoryClip;
     private float lastChimeTime = -10f;
     private float lastLanguageChimeTime = -10f;
     private float lastCombatHitTime = -10f;
     private float lastCombatWhooshTime = -10f;
+    private float lastDuelCueTime = -10f;
     private const float CHIME_COOLDOWN = 1.2f;
     private const float LANGUAGE_CHIME_COOLDOWN = 0.8f;
     private const float COMBAT_HIT_COOLDOWN = 0.055f;
     private const float COMBAT_WHOOSH_COOLDOWN = 0.09f;
+    private const float DUEL_CUE_COOLDOWN = 0.25f;
 
     void Awake()
     {
@@ -397,6 +404,175 @@ public class ARAudioManager : MonoBehaviour
             else if (i > sampleCount - fadeSamples) edge = (sampleCount - i) / fadeSamples;
 
             samples[i] = Mathf.Clamp(lp * arch * 0.65f * edge, -1f, 1f);
+        }
+
+        AudioClip clip = AudioClip.Create(clipName, sampleCount, 1, sampleRate, false);
+        clip.SetData(samples, 0);
+        return clip;
+    }
+
+    /// <summary>
+    /// Plays a deep Javanese gong/kempul swell when the antagonist challenges the hero.
+    /// </summary>
+    public void PlayDuelChallengeCue()
+    {
+        if (Time.unscaledTime - lastDuelCueTime < DUEL_CUE_COOLDOWN) return;
+        lastDuelCueTime = Time.unscaledTime;
+
+        if (duelChallengeClip == null)
+        {
+            duelChallengeClip = Resources.Load<AudioClip>("Audio/Wayang_Duel_Challenge")
+                ?? SynthesizeGongClip("WayangDuelChallenge", 0.70f, 98f, 147f);
+        }
+        PlayClip(duelChallengeClip, duelCueVolume);
+    }
+
+    /// <summary>
+    /// Plays a crisp ascending two-tone bronze kenong cue when the hero accepts the challenge.
+    /// </summary>
+    public void PlayDuelAcceptCue()
+    {
+        if (Time.unscaledTime - lastDuelCueTime < DUEL_CUE_COOLDOWN) return;
+        lastDuelCueTime = Time.unscaledTime;
+
+        if (duelAcceptClip == null)
+        {
+            duelAcceptClip = Resources.Load<AudioClip>("Audio/Wayang_Duel_Accept")
+                ?? SynthesizeAcceptClip("WayangDuelAccept", 0.42f);
+        }
+        PlayClip(duelAcceptClip, duelCueVolume);
+    }
+
+    /// <summary>
+    /// Plays a sharp wooden kecrek clash + bronze strike right as combat starts.
+    /// </summary>
+    public void PlayDuelStartCue()
+    {
+        if (Time.unscaledTime - lastDuelCueTime < DUEL_CUE_COOLDOWN) return;
+        lastDuelCueTime = Time.unscaledTime;
+
+        if (duelStartClip == null)
+        {
+            duelStartClip = Resources.Load<AudioClip>("Audio/Wayang_Duel_Start")
+                ?? SynthesizeHitClip("WayangDuelStart", 0.30f, 1.12f, true, 909);
+        }
+        PlayClip(duelStartClip, duelCueVolume);
+    }
+
+    /// <summary>
+    /// Plays a triumphant ascending gamelan fanfare when a Wayang wins the duel.
+    /// </summary>
+    public void PlayDuelVictoryCue()
+    {
+        if (Time.unscaledTime - lastDuelCueTime < DUEL_CUE_COOLDOWN) return;
+        lastDuelCueTime = Time.unscaledTime;
+
+        if (duelVictoryClip == null)
+        {
+            duelVictoryClip = Resources.Load<AudioClip>("Audio/Wayang_Duel_Victory")
+                ?? SynthesizeVictoryClip("WayangDuelVictory", 0.78f);
+        }
+        PlayClip(duelVictoryClip, duelCueVolume);
+    }
+
+    private static AudioClip SynthesizeVictoryClip(string clipName, float duration)
+    {
+        const int sampleRate = 44100;
+        int sampleCount = Mathf.Max(1, Mathf.RoundToInt(duration * sampleRate));
+        float[] samples = new float[sampleCount];
+        float fadeSamples = 0.008f * sampleRate;
+
+        float[] notes = { 392f, 493.88f, 587.33f, 783.99f };
+        int noteStep = Mathf.RoundToInt(0.11f * sampleRate);
+        float[] phases = new float[4];
+
+        for (int i = 0; i < sampleCount; i++)
+        {
+            float sum = 0f;
+            for (int n = 0; n < notes.Length; n++)
+            {
+                int startSample = n * noteStep;
+                if (i < startSample) continue;
+                float t = (i - startSample) / (float)sampleRate;
+                phases[n] += 2f * Mathf.PI * notes[n] / sampleRate;
+                float env = Mathf.Exp(-t * (n == notes.Length - 1 ? 4.5f : 11f));
+                sum += (Mathf.Sin(phases[n]) * 0.55f + Mathf.Sin(phases[n] * 2f) * 0.14f) * env;
+            }
+
+            float edge = 1f;
+            if (i < fadeSamples) edge = i / fadeSamples;
+            else if (i > sampleCount - fadeSamples) edge = (sampleCount - i) / fadeSamples;
+
+            samples[i] = Mathf.Clamp(sum * 0.55f * edge, -1f, 1f);
+        }
+
+        AudioClip clip = AudioClip.Create(clipName, sampleCount, 1, sampleRate, false);
+        clip.SetData(samples, 0);
+        return clip;
+    }
+
+    private static AudioClip SynthesizeGongClip(string clipName, float duration, float rootHz, float fifthHz)
+    {
+        const int sampleRate = 44100;
+        int sampleCount = Mathf.Max(1, Mathf.RoundToInt(duration * sampleRate));
+        float[] samples = new float[sampleCount];
+        float fadeSamples = 0.008f * sampleRate;
+
+        float phase1 = 0f;
+        float phase2 = 0f;
+        float phase3 = 0f;
+        for (int i = 0; i < sampleCount; i++)
+        {
+            float t = i / (float)sampleRate;
+            phase1 += 2f * Mathf.PI * rootHz / sampleRate;
+            phase2 += 2f * Mathf.PI * fifthHz / sampleRate;
+            phase3 += 2f * Mathf.PI * (rootHz * 2.02f) / sampleRate;
+
+            float env = Mathf.Exp(-t * 4.2f) * (1f - Mathf.Exp(-t * 45f));
+            float val = (Mathf.Sin(phase1) * 0.60f + Mathf.Sin(phase2) * 0.28f + Mathf.Sin(phase3) * 0.14f) * env;
+
+            float edge = 1f;
+            if (i < fadeSamples) edge = i / fadeSamples;
+            else if (i > sampleCount - fadeSamples) edge = (sampleCount - i) / fadeSamples;
+
+            samples[i] = Mathf.Clamp(val * edge, -1f, 1f);
+        }
+
+        AudioClip clip = AudioClip.Create(clipName, sampleCount, 1, sampleRate, false);
+        clip.SetData(samples, 0);
+        return clip;
+    }
+
+    private static AudioClip SynthesizeAcceptClip(string clipName, float duration)
+    {
+        const int sampleRate = 44100;
+        int sampleCount = Mathf.Max(1, Mathf.RoundToInt(duration * sampleRate));
+        float[] samples = new float[sampleCount];
+        float fadeSamples = 0.006f * sampleRate;
+
+        float p1 = 0f;
+        float p2 = 0f;
+        int split = Mathf.RoundToInt(0.14f * sampleRate);
+
+        for (int i = 0; i < sampleCount; i++)
+        {
+            float t1 = i / (float)sampleRate;
+            p1 += 2f * Mathf.PI * 392f / sampleRate;
+            float note1 = Mathf.Sin(p1) * Mathf.Exp(-t1 * 14f) * 0.45f;
+
+            float note2 = 0f;
+            if (i >= split)
+            {
+                float t2 = (i - split) / (float)sampleRate;
+                p2 += 2f * Mathf.PI * 523.25f / sampleRate;
+                note2 = (Mathf.Sin(p2) * 0.65f + Mathf.Sin(p2 * 2.01f) * 0.18f) * Mathf.Exp(-t2 * 9f) * 0.65f;
+            }
+
+            float edge = 1f;
+            if (i < fadeSamples) edge = i / fadeSamples;
+            else if (i > sampleCount - fadeSamples) edge = (sampleCount - i) / fadeSamples;
+
+            samples[i] = Mathf.Clamp((note1 + note2) * edge, -1f, 1f);
         }
 
         AudioClip clip = AudioClip.Create(clipName, sampleCount, 1, sampleRate, false);

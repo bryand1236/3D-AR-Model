@@ -24,11 +24,14 @@ public class ARGuidanceHUD_UGUI : MonoBehaviour
     private TMP_Text langLabel;
     private GameObject dlBtnGo;
     private RawImage dlBtnImg;
+    private TMP_Text dlLabelText;
     private GameObject settingsBtnGo;
     private RawImage settingsBgImg;
     private RawImage settingsCogImg;
+    private TMP_Text settingsLabelText;
     private GameObject camSwitchGo;
     private RawImage camSwitchImg;
+    private TMP_Text camLabelText;
 
     // Toast
     private GameObject toastGo;
@@ -46,6 +49,10 @@ public class ARGuidanceHUD_UGUI : MonoBehaviour
     private GameObject shutterGo;
     private RawImage shutterImg;
     private Image shutterCoreImg;
+    private GameObject galleryBtnGo;
+    private RawImage galleryBgImg;
+    private RawImage galleryIconImg;
+    private TMP_Text galleryLabelText;
     private GameObject recDurationGo;
     private Image recDurBg;
     private TMP_Text recDurationText;
@@ -91,6 +98,12 @@ public class ARGuidanceHUD_UGUI : MonoBehaviour
     private TMP_Text settingsLangLabel;
     private TMP_Text settingsLangSub;
     private TMP_Text settingsLangValue;
+    private RectTransform settingsCardRt;
+    private GameObject settingsCacheRowGo;
+    private Image settingsCacheRowBg;
+    private TMP_Text settingsCacheLabel;
+    private TMP_Text settingsCacheSub;
+    private TMP_Text settingsCacheValue;
     private Image settingsCloseBg;
     private TMP_Text settingsCloseText;
 
@@ -155,7 +168,7 @@ public class ARGuidanceHUD_UGUI : MonoBehaviour
             if (showFlash) flashOverlayImg.color = new Color(1f, 1f, 1f, hud.FlashAlpha);
         }
 
-        bool modalActive = StartupAssetDownloader.IsModalActive;
+        bool modalActive = StartupAssetDownloader.IsModalActive || WayangCardGallery.IsOpen;
         bool showPhotoPrev = ARGuidanceHUD.IsScreenshotPreviewActive && hud.PendingScreenshotTex != null;
         bool showVideoPrev = hud.IsVideoPreviewActive;
         bool showCacheConf = hud.IsCacheConfirmOpen;
@@ -223,6 +236,7 @@ public class ARGuidanceHUD_UGUI : MonoBehaviour
             if (recDurBg != null) recDurBg.sprite = simplePillSprite;
             if (settingsToggleRowBg != null) settingsToggleRowBg.sprite = simplePillSprite;
             if (settingsLangRowBg != null) settingsLangRowBg.sprite = simplePillSprite;
+            if (settingsCacheRowBg != null) settingsCacheRowBg.sprite = simplePillSprite;
             if (settingsCloseBg != null) settingsCloseBg.sprite = simplePillSprite;
         }
         if (pillBgSprite == null && hud.PillBgTex != null)
@@ -275,30 +289,59 @@ public class ARGuidanceHUD_UGUI : MonoBehaviour
             if (langLabel != null) langLabel.text = code;
         }
 
-        // 2. Top-Right Download & optional Camera Switch
+        // 2. Top-Right Action Buttons (Settings sticks to the right; optional buttons pack cleanly to its left)
         bool showCam = false;
 #if !UNITY_WEBGL
         showCam = hud.ShowCameraSwitchButton;
 #endif
-        if (camSwitchGo != null)
+        int lang = LanguageSwitcher.GlobalLanguageIndex;
+        bool isRec = hud.IsRecordingVideo;
+        bool showSettingsBtn = !isRec;
+        bool showDl = !isRec && !StartupAssetDownloader.AreAllModelsCached();
+        bool showCamBtn = showCam && !isRec;
+
+        float rightOffsetX = 0f;
+        const float topBtnGap = 14f;
+
+        if (settingsBtnGo != null)
         {
-            camSwitchGo.SetActive(showCam && !hud.IsRecordingVideo);
-            if (showCam && camSwitchImg != null && camSwitchImg.texture == null && hud.CameraSwitchIconTex != null)
-                camSwitchImg.texture = hud.CameraSwitchIconTex;
+            settingsBtnGo.SetActive(showSettingsBtn);
+            if (showSettingsBtn)
+            {
+                ((RectTransform)settingsBtnGo.transform).anchoredPosition = new Vector2(rightOffsetX, 0f);
+                rightOffsetX -= 84f + topBtnGap;
+                if (settingsBgImg != null && settingsBgImg.texture == null && hud.DownloadIconTex != null)
+                    settingsBgImg.texture = MakeCircleBtnBgTex(96);
+                if (settingsLabelText != null)
+                    settingsLabelText.text = lang == 1 ? "Settings" : (lang == 2 ? "Setelan" : "Setelan");
+            }
         }
 
         if (dlBtnGo != null)
         {
-            dlBtnGo.SetActive(!hud.IsRecordingVideo);
-            if (dlBtnImg != null && dlBtnImg.texture == null && hud.DownloadIconTex != null)
-                dlBtnImg.texture = hud.DownloadIconTex;
+            dlBtnGo.SetActive(showDl);
+            if (showDl)
+            {
+                ((RectTransform)dlBtnGo.transform).anchoredPosition = new Vector2(rightOffsetX, 0f);
+                rightOffsetX -= 88f + topBtnGap;
+                if (dlBtnImg != null && dlBtnImg.texture == null && hud.DownloadIconTex != null)
+                    dlBtnImg.texture = hud.DownloadIconTex;
+                if (dlLabelText != null)
+                    dlLabelText.text = lang == 1 ? "Models" : (lang == 2 ? "Undhuh" : "Unduh");
+            }
         }
 
-        if (settingsBtnGo != null)
+        if (camSwitchGo != null)
         {
-            settingsBtnGo.SetActive(!hud.IsRecordingVideo);
-            if (settingsBgImg != null && settingsBgImg.texture == null && hud.DownloadIconTex != null)
-                settingsBgImg.texture = MakeCircleBtnBgTex(96);
+            camSwitchGo.SetActive(showCamBtn);
+            if (showCamBtn)
+            {
+                ((RectTransform)camSwitchGo.transform).anchoredPosition = new Vector2(rightOffsetX, 0f);
+                if (camSwitchImg != null && camSwitchImg.texture == null && hud.CameraSwitchIconTex != null)
+                    camSwitchImg.texture = hud.CameraSwitchIconTex;
+                if (camLabelText != null)
+                    camLabelText.text = lang == 1 ? "Camera" : "Kamera";
+            }
         }
 
         // 3. Toast Banner
@@ -345,7 +388,15 @@ public class ARGuidanceHUD_UGUI : MonoBehaviour
             }
         }
 
-        // 6. Shutter + Recording Duration + Mode Pill
+        // 6. Gallery Button + Shutter + Recording Duration + Mode Pill
+        if (galleryBtnGo != null)
+        {
+            galleryBtnGo.SetActive(!hud.IsRecordingVideo);
+            if (galleryBgImg != null && galleryBgImg.texture == null)
+                galleryBgImg.texture = MakeCircleBtnBgTex(96);
+            if (galleryLabelText != null)
+                galleryLabelText.text = LanguageSwitcher.GlobalLanguageIndex == 1 ? "Gallery" : "Galeri";
+        }
         if (shutterGo != null) shutterGo.SetActive(hud.ShowSnapshotButton);
         if (hud.ShowSnapshotButton)
         {
@@ -486,6 +537,25 @@ public class ARGuidanceHUD_UGUI : MonoBehaviour
             : (l == 2 ? "Tutul kangge ganti basa" : "Ketuk untuk ganti bahasa");
         settingsLangValue.text = l == 1 ? "EN" : (l == 2 ? "JV" : "ID");
 
+        bool showCacheRow = false;
+#if !UNITY_WEBGL || UNITY_EDITOR
+        showCacheRow = StartupAssetDownloader.GetCachedModelCount() > 0;
+#endif
+        if (settingsCacheRowGo != null)
+        {
+            settingsCacheRowGo.SetActive(showCacheRow);
+            if (settingsCardRt != null)
+                settingsCardRt.sizeDelta = new Vector2(500f, showCacheRow ? 560f : 448f);
+            if (showCacheRow)
+            {
+                int cached = StartupAssetDownloader.GetCachedModelCount();
+                int total = StartupAssetDownloader.AllModels.Length;
+                settingsCacheLabel.text = l == 1 ? "Model Cache" : (l == 2 ? "Cache Modhèl" : "Cache Model");
+                settingsCacheSub.text = l == 1 ? "Tap to free local 3D storage" : (l == 2 ? "Tutul kanggo mbusak cache 3D" : "Ketuk untuk hapus penyimpanan 3D");
+                settingsCacheValue.text = $"{cached}/{total}";
+            }
+        }
+
         settingsCloseText.text = l == 1 ? "Close" : (l == 2 ? "Tutup" : "Tutup");
     }
 
@@ -508,6 +578,7 @@ public class ARGuidanceHUD_UGUI : MonoBehaviour
         // Live HUD Container
         GameObject liveGo = CreateRect("LiveHUD", canvasGo.transform, Vector2.zero, Vector2.one,
             new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+        liveGo.AddComponent<SafeAreaFitter>();
         liveHudGroup = liveGo.AddComponent<CanvasGroup>();
 
         BuildReticle(liveGo.transform);
@@ -554,21 +625,9 @@ public class ARGuidanceHUD_UGUI : MonoBehaviour
         RectTransform lblRt = langLabel.GetComponent<RectTransform>();
         lblRt.offsetMin = new Vector2(80f, 0f);
 
-        // Top-Right: Download Button (always visible when not recording)
-        dlBtnGo = CreateRect("DownloadButton", topBar.transform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f),
-            new Vector2(1f, 0.5f), Vector2.zero, new Vector2(88f, 88f));
-        dlBtnImg = dlBtnGo.AddComponent<RawImage>();
-        Button dlBtn = dlBtnGo.AddComponent<Button>();
-        ApplyTapFeedback(dlBtn);
-        dlBtn.onClick.AddListener(() =>
-        {
-            if (ARAudioManager.Instance != null) ARAudioManager.Instance.PlayButtonClick();
-            if (StartupAssetDownloader.Instance != null) StartupAssetDownloader.Instance.OpenPrompt();
-        });
-
-        // Top-Right: Settings Circle Button with Cog Icon (to the left of Download)
+        // Top-Right: Settings Circle Button with Cog Icon (anchored flush to right edge)
         settingsBtnGo = CreateRect("SettingsButton", topBar.transform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f),
-            new Vector2(1f, 0.5f), new Vector2(-102f, 0f), new Vector2(84f, 84f));
+            new Vector2(1f, 0.5f), Vector2.zero, new Vector2(84f, 84f));
         settingsBgImg = settingsBtnGo.AddComponent<RawImage>();
         Button setBtn = settingsBtnGo.AddComponent<Button>();
         ApplyTapFeedback(setBtn);
@@ -582,6 +641,20 @@ public class ARGuidanceHUD_UGUI : MonoBehaviour
         settingsCogImg = cogGo.AddComponent<RawImage>();
         settingsCogImg.texture = MakeCogIconTex(64);
         settingsCogImg.raycastTarget = false;
+        settingsLabelText = CreateIconSubLabel("SettingsLbl", settingsBtnGo.transform, "Setelan");
+
+        // Top-Right: Download Button (shown to the left of Settings only when models are missing & not recording)
+        dlBtnGo = CreateRect("DownloadButton", topBar.transform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f),
+            new Vector2(1f, 0.5f), new Vector2(-98f, 0f), new Vector2(88f, 88f));
+        dlBtnImg = dlBtnGo.AddComponent<RawImage>();
+        Button dlBtn = dlBtnGo.AddComponent<Button>();
+        ApplyTapFeedback(dlBtn);
+        dlBtn.onClick.AddListener(() =>
+        {
+            if (ARAudioManager.Instance != null) ARAudioManager.Instance.PlayButtonClick();
+            if (StartupAssetDownloader.Instance != null) StartupAssetDownloader.Instance.OpenPrompt();
+        });
+        dlLabelText = CreateIconSubLabel("DownloadLbl", dlBtnGo.transform, "Unduh");
 
         // Optional Camera Switch Button (to the left of Settings when enabled on mobile)
         camSwitchGo = CreateRect("CameraSwitchButton", topBar.transform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f),
@@ -590,6 +663,7 @@ public class ARGuidanceHUD_UGUI : MonoBehaviour
         Button camBtn = camSwitchGo.AddComponent<Button>();
         ApplyTapFeedback(camBtn);
         camBtn.onClick.AddListener(() => hud.SwitchCameraFacing());
+        camLabelText = CreateIconSubLabel("CamLbl", camSwitchGo.transform, "Kamera");
     }
 
     private void BuildToast(Transform parent)
@@ -627,6 +701,31 @@ public class ARGuidanceHUD_UGUI : MonoBehaviour
             if (hud.CurrentCaptureMode == ARGuidanceHUD.CaptureMode.Photo) hud.CapturePhoto();
             else hud.ToggleVideoRecording();
         });
+
+        // 3D Card Gallery Button (to the left of Shutter in bottom dock)
+        galleryBtnGo = CreateRect("GalleryButton", dock.transform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+            new Vector2(0.5f, 0.5f), new Vector2(-166f, 161f), new Vector2(88f, 88f));
+        galleryBgImg = galleryBtnGo.AddComponent<RawImage>();
+        galleryBgImg.texture = MakeCircleBtnBgTex(96);
+        Button galBtn = galleryBtnGo.AddComponent<Button>();
+        ApplyTapFeedback(galBtn);
+        galBtn.onClick.AddListener(() =>
+        {
+            if (ARAudioManager.Instance != null) ARAudioManager.Instance.PlayButtonClick();
+            WayangCardGallery.Instance.Open(hud != null && hud.IsCardTracked ? hud.CurrentTrackedName : null);
+        });
+        GameObject galIconGo = CreateRect("GalleryIcon", galleryBtnGo.transform, new Vector2(0.5f, 0.5f),
+            new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(52f, 52f));
+        galleryIconImg = galIconGo.AddComponent<RawImage>();
+        galleryIconImg.texture = WayangCardGallery.GetGalleryIconTexture();
+        galleryIconImg.raycastTarget = false;
+        galleryLabelText = CreateLabel("GalleryLbl", galleryBtnGo.transform, "Galeri", 18f, FontStyles.Bold, SoftGold);
+        RectTransform glRt = galleryLabelText.GetComponent<RectTransform>();
+        glRt.anchorMin = new Vector2(0.5f, 0f);
+        glRt.anchorMax = new Vector2(0.5f, 0f);
+        glRt.pivot = new Vector2(0.5f, 1f);
+        glRt.anchoredPosition = new Vector2(0f, -6f);
+        glRt.sizeDelta = new Vector2(110f, 26f);
 
         // Recording Duration Pill (only MM:SS above shutter)
         recDurationGo = CreateSlicedPill("RecordingDuration", dock.transform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
@@ -671,7 +770,8 @@ public class ARGuidanceHUD_UGUI : MonoBehaviour
         Image dim = previewOverlayGo.AddComponent<Image>();
         dim.color = new Color(0.03f, 0.02f, 0.02f, 0.80f);
 
-        GameObject card = CreateSlicedPill("PreviewCard", previewOverlayGo.transform, new Vector2(0.5f, 0.5f),
+        Transform safeArea = SafeAreaFitter.CreateSafeAreaContainer(previewOverlayGo.transform);
+        GameObject card = CreateSlicedPill("PreviewCard", safeArea, new Vector2(0.5f, 0.5f),
             new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(500f, 760f), null, out previewCardBg);
 
         GameObject shotContainer = CreateRect("ShotContainer", card.transform, Vector2.zero, Vector2.one,
@@ -728,7 +828,8 @@ public class ARGuidanceHUD_UGUI : MonoBehaviour
         Image dim = cacheConfirmGo.AddComponent<Image>();
         dim.color = new Color(0.03f, 0.02f, 0.02f, 0.72f);
 
-        GameObject card = CreateSlicedPill("CacheCard", cacheConfirmGo.transform, new Vector2(0.5f, 0.5f),
+        Transform safeArea = SafeAreaFitter.CreateSafeAreaContainer(cacheConfirmGo.transform);
+        GameObject card = CreateSlicedPill("CacheCard", safeArea, new Vector2(0.5f, 0.5f),
             new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(500f, 290f), null, out cacheCardBg);
 
         cacheTitleText = CreateLabel("CacheTitle", card.transform, "Hapus Cache Model?", 30f, FontStyles.Bold, Gold);
@@ -770,8 +871,10 @@ public class ARGuidanceHUD_UGUI : MonoBehaviour
         Image dim = settingsOverlayGo.AddComponent<Image>();
         dim.color = new Color(0.03f, 0.02f, 0.02f, 0.72f);
 
-        GameObject card = CreateSlicedPill("SettingsCard", settingsOverlayGo.transform, new Vector2(0.5f, 0.5f),
+        Transform safeArea = SafeAreaFitter.CreateSafeAreaContainer(settingsOverlayGo.transform);
+        GameObject card = CreateSlicedPill("SettingsCard", safeArea, new Vector2(0.5f, 0.5f),
             new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(500f, 448f), null, out settingsCardBg);
+        settingsCardRt = card.GetComponent<RectTransform>();
 
         settingsTitleText = CreateLabel("SettingsTitle", card.transform, "Pengaturan", 30f, FontStyles.Bold, Gold);
         RectTransform tRt = settingsTitleText.GetComponent<RectTransform>();
@@ -841,6 +944,39 @@ public class ARGuidanceHUD_UGUI : MonoBehaviour
         lvRt.anchorMax = new Vector2(1f, 1f);
         lvRt.offsetMin = new Vector2(0f, 0f);
         lvRt.offsetMax = new Vector2(-20f, 0f);
+
+        // Cache Management Row (relocated from first-run downloader)
+        settingsCacheRowGo = CreateSlicedPill("SettingsCacheRow", card.transform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+            new Vector2(0.5f, 1f), new Vector2(0f, -318f), new Vector2(448f, 100f), () =>
+            {
+                if (ARAudioManager.Instance != null) ARAudioManager.Instance.PlayButtonClick();
+                hud.CloseSettings();
+                hud.OpenCacheConfirm();
+            }, out settingsCacheRowBg);
+
+        settingsCacheLabel = CreateLabel("CacheRowLbl", settingsCacheRowGo.transform, "Cache Model", 23f, FontStyles.Bold, Ivory);
+        settingsCacheLabel.alignment = TextAlignmentOptions.MidlineLeft;
+        RectTransform clRt = settingsCacheLabel.GetComponent<RectTransform>();
+        clRt.anchorMin = new Vector2(0f, 0.5f);
+        clRt.anchorMax = new Vector2(0.76f, 1f);
+        clRt.offsetMin = new Vector2(20f, 2f);
+        clRt.offsetMax = new Vector2(-8f, -10f);
+
+        settingsCacheSub = CreateLabel("CacheRowSub", settingsCacheRowGo.transform, "Ketuk untuk hapus penyimpanan 3D", 18f, FontStyles.Normal, SoftGold);
+        settingsCacheSub.alignment = TextAlignmentOptions.MidlineLeft;
+        RectTransform csRt = settingsCacheSub.GetComponent<RectTransform>();
+        csRt.anchorMin = new Vector2(0f, 0f);
+        csRt.anchorMax = new Vector2(0.76f, 0.5f);
+        csRt.offsetMin = new Vector2(20f, 10f);
+        csRt.offsetMax = new Vector2(-8f, -2f);
+
+        settingsCacheValue = CreateLabel("CacheRowVal", settingsCacheRowGo.transform, "0/6", 22f, FontStyles.Bold, new Color(0.95f, 0.45f, 0.35f, 1f));
+        settingsCacheValue.alignment = TextAlignmentOptions.MidlineRight;
+        RectTransform cvRt = settingsCacheValue.GetComponent<RectTransform>();
+        cvRt.anchorMin = new Vector2(0.76f, 0f);
+        cvRt.anchorMax = new Vector2(1f, 1f);
+        cvRt.offsetMin = new Vector2(0f, 0f);
+        cvRt.offsetMax = new Vector2(-20f, 0f);
 
         GameObject closeGo = CreateSlicedPill("CloseSettingsBtn", card.transform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
             new Vector2(0.5f, 0f), new Vector2(0f, 28f), new Vector2(220f, 70f), () =>
@@ -1013,6 +1149,18 @@ public class ARGuidanceHUD_UGUI : MonoBehaviour
             btn.onClick.AddListener(onClick);
         }
         return go;
+    }
+
+    private static TMP_Text CreateIconSubLabel(string name, Transform parent, string text)
+    {
+        TMP_Text lbl = CreateLabel(name, parent, text, 14f, FontStyles.Bold, SoftGold);
+        RectTransform rt = lbl.GetComponent<RectTransform>();
+        rt.anchorMin = new Vector2(0.5f, 0f);
+        rt.anchorMax = new Vector2(0.5f, 0f);
+        rt.pivot = new Vector2(0.5f, 1f);
+        rt.anchoredPosition = new Vector2(0f, -4f);
+        rt.sizeDelta = new Vector2(96f, 22f);
+        return lbl;
     }
 
     private static TMP_Text CreateLabel(string name, Transform parent, string text, float fontSize,

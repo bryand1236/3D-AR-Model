@@ -16,6 +16,15 @@ public class WayangPairInteraction : MonoBehaviour
         Neutral // Acquaintances / No strong feud -> Celebrate & flail arms happily
     }
 
+    public enum PairInteractionMode
+    {
+        WaitingChoice, // 2 cards scanned -> face each other & show Fight / Dance buttons
+        Cutscene,      // Real-camera challenge & acceptance cutscene
+        Fighting,      // Coordinated duel with HP bars until Winner & Loser
+        Finished,      // KO result: Winner celebrates & Loser collapses defeated
+        Dancing        // Both Wayangs dance together
+    }
+
     [Header("Pair Interaction Settings")]
     [Tooltip("Rotation smoothing speed when turning to face each other.")]
     public float turnSpeed = 6f;
@@ -27,9 +36,10 @@ public class WayangPairInteraction : MonoBehaviour
     public float maxInteractDistance = 0f;
 
     [Tooltip("Maximum character-scale-normalized distance for punches to land (multiplied by average puppet world scale).")]
-    public float strikeReachMultiplier = 3.8f;
+    public float strikeReachMultiplier = 5.5f;
 
     private static WayangPairInteraction instance;
+    public static WayangPairInteraction Instance => instance;
     private readonly List<RemoteModelLoader> allLoaders = new List<RemoteModelLoader>();
     private readonly List<RemoteModelLoader> visibleLoaders = new List<RemoteModelLoader>();
     private readonly HashSet<RemoteModelLoader> interactingSet = new HashSet<RemoteModelLoader>();
@@ -53,8 +63,23 @@ public class WayangPairInteraction : MonoBehaviour
     [Header("Duel Choreography")]
     [Tooltip("Duration in seconds of each attack/defense exchange before the fighters swap roles.")]
     public float duelExchangeDuration = 2.4f;
+    [Tooltip("Play the pre-fight challenge & acceptance cutscene over the real AR camera before combat begins.")]
+    public bool enableDuelIntroCutscene = true;
+    private PairInteractionMode currentMode = PairInteractionMode.WaitingChoice;
     private float duelTimer = 0f;
-    private string activeDuelPairKey = "";
+    private string activePairKey = "";
+    private RemoteModelLoader activeCharA;
+    private RemoteModelLoader activeCharB;
+    private RemoteModelLoader winnerLoader;
+    private RemoteModelLoader loserLoader;
+
+    // Pre-fight real-camera cutscene state
+    private float cutsceneTimer = 0f;
+    private int lastCutscenePhase = -1;
+    private float pairLostGraceTimer = 0f;
+    private const float CUTSCENE_CHALLENGE_END = 2.15f;
+    private const float CUTSCENE_ACCEPT_END = 4.30f;
+    private const float CUTSCENE_TOTAL_DURATION = 4.90f;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void AutoCreate()
@@ -136,6 +161,15 @@ public class WayangPairInteraction : MonoBehaviour
 
     private void LateUpdate()
     {
+        if (WayangCardGallery.IsOpen)
+        {
+            if (WayangDuelCutsceneOverlay.Instance != null)
+            {
+                WayangDuelCutsceneOverlay.Instance.UpdatePairUI(false, currentMode, 2, "", 1f, "", 1f, "", "");
+            }
+            return;
+        }
+
         if (Time.unscaledTime >= nextRefreshTime || allLoaders.Count == 0)
         {
             RefreshLoaders();
@@ -185,107 +219,38 @@ public class WayangPairInteraction : MonoBehaviour
                 FaceTarget(bestA, bestB.LoadedModel.transform.position);
                 FaceTarget(bestB, bestA.LoadedModel.transform.position);
 
-                // Determine relationship interaction
-                RelationshipType rel = GetRelationship(bestA.characterName, bestB.characterName);
+                pairLostGraceTimer = 0f;
+                string pairKey = string.CompareOrdinal(bestA.characterName, bestB.characterName) <= 0
+                    ? $"{bestA.characterName}_{bestB.characterName}"
+                    : $"{bestB.characterName}_{bestA.characterName}";
 
-                WayangPuppetAnimator.InteractionState animState;
-                if (rel == RelationshipType.Bad)
+                // Canonicalize A/B so left/right HP bars stay consistent regardless of list order
+                if (string.CompareOrdinal(bestA.characterName, bestB.characterName) > 0)
                 {
-                    animState = WayangPuppetAnimator.InteractionState.Fighting;
-
-                    string duelPairKey = string.CompareOrdinal(bestA.characterName, bestB.characterName) <= 0
-                        ? $"{bestA.characterName}_{bestB.characterName}"
-                        : $"{bestB.characterName}_{bestA.characterName}";
-
-                    if (!string.Equals(activeDuelPairKey, duelPairKey))
-                    {
-                        activeDuelPairKey = duelPairKey;
-                        duelTimer = 0f;
-                    }
-                    else
-                    {
-                        duelTimer += Time.deltaTime;
-                    }
-
-                    float exchangeDur = Mathf.Max(1.2f, duelExchangeDuration);
-                    int exchangeIndex = Mathf.FloorToInt(duelTimer / exchangeDur);
-                    float exchangeTime = duelTimer % exchangeDur;
-                    bool aIsAttacker = (exchangeIndex % 2) == 0;
-
-                    SetDuelState(bestA, aIsAttacker, exchangeTime, exchangeDur, exchangeIndex, strikeReachMultiplier, bestB.LoadedModel.transform);
-                    SetDuelState(bestB, !aIsAttacker, exchangeTime, exchangeDur, exchangeIndex, strikeReachMultiplier, bestA.LoadedModel.transform);
-                }
-                else
-                {
-                    // Good or neutral relationship: jump happily and flail arms
-                    animState = WayangPuppetAnimator.InteractionState.Celebrating;
-                    activeDuelPairKey = "";
-                    duelTimer = 0f;
+                    var temp = bestA;
+                    bestA = bestB;
+                    bestB = temp;
                 }
 
-                SetAnimatorState(bestA, animState, bestB != null && bestB.LoadedModel != null ? bestB.LoadedModel.transform : null);
-                SetAnimatorState(bestB, animState, bestA != null && bestA.LoadedModel != null ? bestA.LoadedModel.transform : null);
-
-                // If cards have a Good/friendly relationship and are stationary on the table,
-                // smoothly step the 3D models closer together!
-                if (rel == RelationshipType.Good && bestA.LoadedModel != null && bestB.LoadedModel != null)
+                if (!string.Equals(activePairKey, pairKey))
                 {
-                    Vector3 curCardPosA = bestA.transform.position;
-                    Vector3 curCardPosB = bestB.transform.position;
-
-                    float moveDist = (curCardPosA - lastPosA).magnitude + (curCardPosB - lastPosB).magnitude;
-                    lastPosA = curCardPosA;
-                    lastPosB = curCardPosB;
-
-                    // If cards haven't moved more than 3mm this frame, increase stationary timer
-                    if (moveDist < 0.003f)
-                    {
-                        stationaryTimer += Time.deltaTime;
-                    }
-                    else
-                    {
-                        stationaryTimer = Mathf.Max(0f, stationaryTimer - Time.deltaTime * 3f);
-                    }
-
-                    // Once stationary for > 0.4s, smoothly approach (sliding up to 35% closer together)
-                    float targetApproach = (stationaryTimer > 0.4f) ? 0.35f : 0f;
-                    currentApproachFactor = Mathf.MoveTowards(currentApproachFactor, targetApproach, Time.deltaTime * 0.6f);
-
-                    Vector3 vecAToB = bestB.transform.position - bestA.transform.position;
-                    // Convert approach direction into each model's parent (mountPoint) local space
-                    Transform parentA = bestA.LoadedModel.transform.parent != null ? bestA.LoadedModel.transform.parent : bestA.transform;
-                    Transform parentB = bestB.LoadedModel.transform.parent != null ? bestB.LoadedModel.transform.parent : bestB.transform;
-                    Vector3 localOffsetA = parentA.InverseTransformDirection(vecAToB.normalized) * (vecAToB.magnitude * currentApproachFactor * 0.5f);
-                    Vector3 localOffsetB = parentB.InverseTransformDirection((-vecAToB).normalized) * (vecAToB.magnitude * currentApproachFactor * 0.5f);
-
-                    SetApproachOffset(bestA, localOffsetA);
-                    SetApproachOffset(bestB, localOffsetB);
-                }
-                else
-                {
-                    stationaryTimer = 0f;
-                    currentApproachFactor = 0f;
-                    SetApproachOffset(bestA, Vector3.zero);
-                    SetApproachOffset(bestB, Vector3.zero);
+                    activePairKey = pairKey;
+                    EnterWaitingChoice(bestA, bestB);
                 }
 
-                // Trigger relationship speech bubbles above each character's head
-                TriggerRelationshipDialogue(bestA, bestB, rel);
+                activeCharA = bestA;
+                activeCharB = bestB;
+
+                UpdateActivePairInteraction(bestA, bestB, pairKey);
             }
             else
             {
-                stationaryTimer = 0f;
-                currentApproachFactor = 0f;
-                activeDuelPairKey = "";
-                duelTimer = 0f;
+                HandlePairLost();
             }
         }
         else
         {
-            stationaryTimer = 0f;
-            currentApproachFactor = 0f;
-            activeDuelPairKey = "";
-            duelTimer = 0f;
+            HandlePairLost();
         }
 
         // Auto Hide 3D Objects and dim HUD when 2 cards are scanned/interacting
@@ -366,6 +331,389 @@ public class WayangPairInteraction : MonoBehaviour
         }
     }
 
+    private static bool IsAntagonist(string characterName)
+    {
+        return !string.IsNullOrEmpty(characterName)
+            && characterName.ToLowerInvariant().Contains("rahwana");
+    }
+
+    public void RequestFightMode()
+    {
+        if (activeCharA == null || activeCharB == null) return;
+
+        ResetCombatStateForPair(activeCharA, activeCharB);
+        HideBubbleOnCharacter(activeCharA);
+        HideBubbleOnCharacter(activeCharB);
+
+        if (enableDuelIntroCutscene)
+        {
+            currentMode = PairInteractionMode.Cutscene;
+            cutsceneTimer = 0f;
+            lastCutscenePhase = -1;
+        }
+        else
+        {
+            currentMode = PairInteractionMode.Fighting;
+            if (ARAudioManager.Instance != null) ARAudioManager.Instance.PlayDuelStartCue();
+        }
+    }
+
+    public void RequestDanceMode()
+    {
+        if (activeCharA == null || activeCharB == null) return;
+
+        ResetCombatStateForPair(activeCharA, activeCharB);
+        currentMode = PairInteractionMode.Dancing;
+        nextDialogueTime = 0f; // Trigger cheerful dance dialogue immediately
+        lastDialoguePair = "";
+    }
+
+    public void ReportCombatHit(WayangPuppetAnimator attacker, WayangPuppetAnimator defender)
+    {
+        if (currentMode != PairInteractionMode.Fighting) return;
+        if (attacker == null || defender == null || defender.CurrentHp > 0.01f) return;
+
+        currentMode = PairInteractionMode.Finished;
+
+        bool aWon = (activeCharA != null && activeCharA.LoadedModel != null && activeCharA.LoadedModel.transform == attacker.transform);
+        winnerLoader = aWon ? activeCharA : activeCharB;
+        loserLoader = aWon ? activeCharB : activeCharA;
+
+        if (ARAudioManager.Instance != null)
+        {
+            ARAudioManager.Instance.PlayDuelVictoryCue();
+        }
+
+        if (winnerLoader != null)
+        {
+            GetVictoryLine(winnerLoader.characterName, loserLoader != null ? loserLoader.characterName : "", out string wId, out string wEn, out string wJv);
+            ShowBubbleOnCharacter(winnerLoader, wId, wEn, wJv, 4.5f);
+        }
+        if (loserLoader != null)
+        {
+            GetDefeatLine(loserLoader.characterName, out string lId, out string lEn, out string lJv);
+            ShowBubbleOnCharacter(loserLoader, lId, lEn, lJv, 4.0f);
+        }
+    }
+
+    private void EnterWaitingChoice(RemoteModelLoader charA, RemoteModelLoader charB)
+    {
+        currentMode = PairInteractionMode.WaitingChoice;
+        ResetCombatStateForPair(charA, charB);
+        HideBubbleOnCharacter(charA);
+        HideBubbleOnCharacter(charB);
+    }
+
+    private void ResetCombatStateForPair(RemoteModelLoader charA, RemoteModelLoader charB)
+    {
+        duelTimer = 0f;
+        cutsceneTimer = 0f;
+        lastCutscenePhase = -1;
+        winnerLoader = null;
+        loserLoader = null;
+        stationaryTimer = 0f;
+        currentApproachFactor = 0f;
+
+        if (charA != null && charA.LoadedModel != null)
+        {
+            var animA = charA.LoadedModel.GetComponent<WayangPuppetAnimator>();
+            if (animA != null) animA.ResetCombatHp();
+        }
+        if (charB != null && charB.LoadedModel != null)
+        {
+            var animB = charB.LoadedModel.GetComponent<WayangPuppetAnimator>();
+            if (animB != null) animB.ResetCombatHp();
+        }
+    }
+
+    private void UpdateActivePairInteraction(RemoteModelLoader charA, RemoteModelLoader charB, string pairKey)
+    {
+        float hpA01 = GetHpNormalized(charA);
+        float hpB01 = GetHpNormalized(charB);
+        int cutscenePhase = 2;
+        RemoteModelLoader antagonist = IsAntagonist(charB.characterName) && !IsAntagonist(charA.characterName) ? charB : charA;
+        RemoteModelLoader hero = (antagonist == charA) ? charB : charA;
+
+        if (currentMode == PairInteractionMode.WaitingChoice)
+        {
+            SetCutscenePose(charA, WayangPuppetAnimator.CutscenePose.WatchReady, 0.5f, charB.LoadedModel.transform);
+            SetCutscenePose(charB, WayangPuppetAnimator.CutscenePose.WatchReady, 0.5f, charA.LoadedModel.transform);
+            SetApproachOffset(charA, Vector3.zero);
+            SetApproachOffset(charB, Vector3.zero);
+        }
+        else if (currentMode == PairInteractionMode.Cutscene)
+        {
+            SetApproachOffset(charA, Vector3.zero);
+            SetApproachOffset(charB, Vector3.zero);
+            UpdateDuelIntroCutscene(antagonist, hero, out cutscenePhase);
+        }
+        else if (currentMode == PairInteractionMode.Fighting)
+        {
+            SetApproachOffset(charA, Vector3.zero);
+            SetApproachOffset(charB, Vector3.zero);
+
+            duelTimer += Time.deltaTime;
+            float exchangeDur = Mathf.Max(1.2f, duelExchangeDuration);
+            int exchangeIndex = Mathf.FloorToInt(duelTimer / exchangeDur);
+            float exchangeTime = duelTimer % exchangeDur;
+
+            // Antagonist (or challenger) initiates exchange 0
+            bool aStartsFirst = (charA == antagonist);
+            bool aIsAttacker = aStartsFirst ? (exchangeIndex % 2) == 0 : (exchangeIndex % 2) != 0;
+
+            SetDuelState(charA, aIsAttacker, exchangeTime, exchangeDur, exchangeIndex, strikeReachMultiplier, charB.LoadedModel.transform);
+            SetDuelState(charB, !aIsAttacker, exchangeTime, exchangeDur, exchangeIndex, strikeReachMultiplier, charA.LoadedModel.transform);
+
+            SetAnimatorState(charA, WayangPuppetAnimator.InteractionState.Fighting, charB.LoadedModel.transform);
+            SetAnimatorState(charB, WayangPuppetAnimator.InteractionState.Fighting, charA.LoadedModel.transform);
+
+            TriggerRelationshipDialogue(charA, charB, RelationshipType.Bad);
+        }
+        else if (currentMode == PairInteractionMode.Finished)
+        {
+            SetApproachOffset(charA, Vector3.zero);
+            SetApproachOffset(charB, Vector3.zero);
+
+            if (winnerLoader != null && loserLoader != null)
+            {
+                SetAnimatorState(winnerLoader, WayangPuppetAnimator.InteractionState.Victory, loserLoader.LoadedModel.transform);
+                SetAnimatorState(loserLoader, WayangPuppetAnimator.InteractionState.Defeat, winnerLoader.LoadedModel.transform);
+            }
+        }
+        else if (currentMode == PairInteractionMode.Dancing)
+        {
+            SetAnimatorState(charA, WayangPuppetAnimator.InteractionState.Celebrating, charB.LoadedModel.transform);
+            SetAnimatorState(charB, WayangPuppetAnimator.InteractionState.Celebrating, charA.LoadedModel.transform);
+            UpdateFriendlyApproach(charA, charB);
+            TriggerRelationshipDialogue(charA, charB, RelationshipType.Good);
+        }
+
+        if (WayangDuelCutsceneOverlay.Instance != null)
+        {
+            string winName = winnerLoader != null ? winnerLoader.characterName : "";
+            string loseName = loserLoader != null ? loserLoader.characterName : "";
+            string cutNameA = currentMode == PairInteractionMode.Cutscene ? antagonist.characterName : charA.characterName;
+            string cutNameB = currentMode == PairInteractionMode.Cutscene ? hero.characterName : charB.characterName;
+
+            WayangDuelCutsceneOverlay.Instance.UpdatePairUI(
+                pairVisible: true,
+                mode: currentMode,
+                cutscenePhase: cutscenePhase,
+                charAName: cutNameA, charAHp01: hpA01,
+                charBName: cutNameB, charBHp01: hpB01,
+                winnerName: winName, loserName: loseName);
+        }
+    }
+
+    private void UpdateFriendlyApproach(RemoteModelLoader charA, RemoteModelLoader charB)
+    {
+        if (charA.LoadedModel == null || charB.LoadedModel == null) return;
+
+        Vector3 curCardPosA = charA.transform.position;
+        Vector3 curCardPosB = charB.transform.position;
+
+        float moveDist = (curCardPosA - lastPosA).magnitude + (curCardPosB - lastPosB).magnitude;
+        lastPosA = curCardPosA;
+        lastPosB = curCardPosB;
+
+        if (moveDist < 0.003f) stationaryTimer += Time.deltaTime;
+        else stationaryTimer = Mathf.Max(0f, stationaryTimer - Time.deltaTime * 3f);
+
+        float targetApproach = (stationaryTimer > 0.4f) ? 0.35f : 0f;
+        currentApproachFactor = Mathf.MoveTowards(currentApproachFactor, targetApproach, Time.deltaTime * 0.6f);
+
+        Vector3 vecAToB = charB.transform.position - charA.transform.position;
+        Transform parentA = charA.LoadedModel.transform.parent != null ? charA.LoadedModel.transform.parent : charA.transform;
+        Transform parentB = charB.LoadedModel.transform.parent != null ? charB.LoadedModel.transform.parent : charB.transform;
+        Vector3 localOffsetA = parentA.InverseTransformDirection(vecAToB.normalized) * (vecAToB.magnitude * currentApproachFactor * 0.5f);
+        Vector3 localOffsetB = parentB.InverseTransformDirection((-vecAToB).normalized) * (vecAToB.magnitude * currentApproachFactor * 0.5f);
+
+        SetApproachOffset(charA, localOffsetA);
+        SetApproachOffset(charB, localOffsetB);
+    }
+
+    private static float GetHpNormalized(RemoteModelLoader loader)
+    {
+        if (loader == null || loader.LoadedModel == null) return 1f;
+        var anim = loader.LoadedModel.GetComponent<WayangPuppetAnimator>();
+        return anim != null ? (anim.CurrentHp / WayangPuppetAnimator.MaxCombatHp) : 1f;
+    }
+
+    private void HandlePairLost()
+    {
+        stationaryTimer = 0f;
+        currentApproachFactor = 0f;
+        pairLostGraceTimer += Time.deltaTime;
+
+        if (pairLostGraceTimer > 0.8f)
+        {
+            activePairKey = "";
+            activeCharA = null;
+            activeCharB = null;
+            duelTimer = 0f;
+            cutsceneTimer = 0f;
+            lastCutscenePhase = -1;
+            winnerLoader = null;
+            loserLoader = null;
+            currentMode = PairInteractionMode.WaitingChoice;
+        }
+
+        if (WayangDuelCutsceneOverlay.Instance != null)
+        {
+            WayangDuelCutsceneOverlay.Instance.UpdatePairUI(false, currentMode, 2, "", 1f, "", 1f, "", "");
+        }
+    }
+
+    private void UpdateDuelIntroCutscene(RemoteModelLoader antagonist, RemoteModelLoader hero, out int phaseIndex)
+    {
+        cutsceneTimer += Time.deltaTime;
+
+        if (cutsceneTimer >= CUTSCENE_TOTAL_DURATION)
+        {
+            phaseIndex = 2;
+            cutsceneTimer = 0f;
+            lastCutscenePhase = -1;
+            duelTimer = 0f;
+            currentMode = PairInteractionMode.Fighting;
+            nextDialogueTime = Time.unscaledTime + 5.0f;
+            return;
+        }
+
+        phaseIndex = cutsceneTimer < CUTSCENE_CHALLENGE_END ? 0 : (cutsceneTimer < CUTSCENE_ACCEPT_END ? 1 : 2);
+        bool phaseEntered = (phaseIndex != lastCutscenePhase);
+        lastCutscenePhase = phaseIndex;
+
+        if (phaseIndex == 0)
+        {
+            float p = Mathf.Clamp01(cutsceneTimer / CUTSCENE_CHALLENGE_END);
+            SetCutscenePose(antagonist, WayangPuppetAnimator.CutscenePose.Challenge, p, hero.LoadedModel.transform);
+            SetCutscenePose(hero, WayangPuppetAnimator.CutscenePose.WatchReady, p, antagonist.LoadedModel.transform);
+
+            if (phaseEntered)
+            {
+                if (ARAudioManager.Instance != null) ARAudioManager.Instance.PlayDuelChallengeCue();
+                GetCutsceneChallengeLine(antagonist.characterName, hero.characterName, out string id, out string en, out string jv);
+                ShowBubbleOnCharacter(antagonist, id, en, jv, 2.0f);
+                HideBubbleOnCharacter(hero);
+            }
+        }
+        else if (phaseIndex == 1)
+        {
+            float p = Mathf.Clamp01((cutsceneTimer - CUTSCENE_CHALLENGE_END) / (CUTSCENE_ACCEPT_END - CUTSCENE_CHALLENGE_END));
+            SetCutscenePose(antagonist, WayangPuppetAnimator.CutscenePose.Coiled, p, hero.LoadedModel.transform);
+            SetCutscenePose(hero, WayangPuppetAnimator.CutscenePose.Accept, p, antagonist.LoadedModel.transform);
+
+            if (phaseEntered)
+            {
+                if (ARAudioManager.Instance != null) ARAudioManager.Instance.PlayDuelAcceptCue();
+                GetCutsceneAcceptLine(hero.characterName, antagonist.characterName, out string id, out string en, out string jv);
+                ShowBubbleOnCharacter(hero, id, en, jv, 2.0f);
+                HideBubbleOnCharacter(antagonist);
+            }
+        }
+        else
+        {
+            float p = Mathf.Clamp01((cutsceneTimer - CUTSCENE_ACCEPT_END) / (CUTSCENE_TOTAL_DURATION - CUTSCENE_ACCEPT_END));
+            SetCutscenePose(antagonist, WayangPuppetAnimator.CutscenePose.Coiled, p, hero.LoadedModel.transform);
+            SetCutscenePose(hero, WayangPuppetAnimator.CutscenePose.Coiled, p, antagonist.LoadedModel.transform);
+
+            if (phaseEntered)
+            {
+                if (ARAudioManager.Instance != null) ARAudioManager.Instance.PlayDuelStartCue();
+                HideBubbleOnCharacter(antagonist);
+                HideBubbleOnCharacter(hero);
+            }
+        }
+    }
+
+    private static void GetVictoryLine(string winner, string loser, out string id, out string en, out string jv)
+    {
+        string w = (winner ?? "").ToLowerInvariant();
+        if (w.Contains("rahwana"))
+        {
+            id = $"Hahaha! Tiada yang mampu menandingi Dasamuka!";
+            en = $"Hahaha! None can stand against Dasamuka!";
+            jv = $"Hahaha! Ora ana sing bisa nandhingi Dasamuka!";
+        }
+        else
+        {
+            id = "Kemenangan ini untuk membela kebenaran!";
+            en = "Victory belongs to righteousness!";
+            jv = "Kamenangan iki kanggo mbela bebener!";
+        }
+    }
+
+    private static void GetDefeatLine(string loser, out string id, out string en, out string jv)
+    {
+        id = "Ugh... kesaktianmu sungguh luar biasa...";
+        en = "Ngh... your strength is formidable...";
+        jv = "Aduh... kasektènmu pancèn linuwih...";
+    }
+
+    private static void SetCutscenePose(RemoteModelLoader loader, WayangPuppetAnimator.CutscenePose pose, float progress, Transform opponent)
+    {
+        if (loader == null || loader.LoadedModel == null) return;
+        var anim = loader.LoadedModel.GetComponent<WayangPuppetAnimator>();
+        if (anim != null)
+        {
+            anim.SetCutsceneState(pose, progress, opponent);
+        }
+    }
+
+    private static void HideBubbleOnCharacter(RemoteModelLoader loader)
+    {
+        if (loader == null || loader.LoadedModel == null) return;
+        var bubble = loader.LoadedModel.GetComponent<WayangSpeechBubble>();
+        if (bubble != null)
+        {
+            bubble.HideDialogue();
+        }
+    }
+
+    private static void GetCutsceneChallengeLine(string antagonist, string hero, out string id, out string en, out string jv)
+    {
+        string target = string.IsNullOrEmpty(hero) ? "ksatria" : hero;
+        id = $"Berani kau hadapi aku, {target}? Tunjukkan nyalimu!";
+        en = $"Dare you face me, {target}? Show me your courage!";
+        jv = $"Wani kowé ngadhepi aku, {target}? Tuduhna kasektènmu!";
+    }
+
+    private static void GetCutsceneAcceptLine(string hero, string antagonist, out string id, out string en, out string jv)
+    {
+        string h = (hero ?? "").ToLowerInvariant();
+        string foe = string.IsNullOrEmpty(antagonist) ? "lawan" : antagonist;
+        if (h.Contains("arjuna"))
+        {
+            id = $"Demi kebenaran, aku terima tantanganmu, {foe}!";
+            en = $"For righteousness, I accept your challenge, {foe}!";
+            jv = $"Kagem bebener, dak tampi tantanganmu, {foe}!";
+        }
+        else if (h.Contains("bima"))
+        {
+            id = $"Hmph! Maju sini, {foe}, rasakan kekuatanku!";
+            en = $"Hmph! Step forward, {foe}, and feel my might!";
+            jv = $"Hmph! Maju méné, {foe}, rasakna kasektènku!";
+        }
+        else if (h.Contains("gatot"))
+        {
+            id = "Otot kawat tulang besi siap melayanimu!";
+            en = "Muscles of wire, bones of iron — I accept!";
+            jv = "Otot kawat balung wesi siap ngadhepi!";
+        }
+        else if (h.Contains("puntadewa"))
+        {
+            id = "Jika itu kehendakmu, dharma takkan mundur!";
+            en = "If battle you seek, dharma shall not retreat!";
+            jv = "Yen iku karepmu, dharma ora bakal mundur!";
+        }
+        else
+        {
+            id = "Baiklah, mari kita uji kesaktian di medan laga!";
+            en = "Very well — let us settle this in battle!";
+            jv = "Yèn mengkono, ayo tandhing ing paprangan!";
+        }
+    }
+
     private void TriggerRelationshipDialogue(RemoteModelLoader charA, RemoteModelLoader charB, RelationshipType rel)
     {
         if (charA == null || charB == null) return;
@@ -383,7 +731,7 @@ public class WayangPairInteraction : MonoBehaviour
         ShowBubbleOnCharacter(charB, idB, enB, jvB);
     }
 
-    private static void ShowBubbleOnCharacter(RemoteModelLoader loader, string id, string en, string jv)
+    private static void ShowBubbleOnCharacter(RemoteModelLoader loader, string id, string en, string jv, float duration = 4.0f)
     {
         if (loader == null || loader.LoadedModel == null) return;
         var bubble = loader.LoadedModel.GetComponent<WayangSpeechBubble>();
@@ -391,7 +739,7 @@ public class WayangPairInteraction : MonoBehaviour
         {
             bubble = loader.LoadedModel.AddComponent<WayangSpeechBubble>();
         }
-        bubble.ShowDialogue(id, en, jv, 4.0f);
+        bubble.ShowDialogue(id, en, jv, duration);
     }
 
     private static void GetDialogue(string self, string other, RelationshipType rel, out string id, out string en, out string jv)
@@ -401,6 +749,7 @@ public class WayangPairInteraction : MonoBehaviour
 
         if (rel == RelationshipType.Bad)
         {
+            string foe = string.IsNullOrEmpty(other) ? "lawan" : other;
             if (s.Contains("rahwana"))
             {
                 id = "Hahaha! Rasakan murka Dasamuka!";
@@ -409,15 +758,15 @@ public class WayangPairInteraction : MonoBehaviour
             }
             else if (s.Contains("arjuna"))
             {
-                id = "Kebenaran takkan pernah kalah, Rahwana!";
-                en = "Righteousness will never fall, Rahwana!";
-                jv = "Bebener ora bakal sirna, Rahwana!";
+                id = $"Kebenaran takkan pernah kalah, {foe}!";
+                en = $"Righteousness will never fall, {foe}!";
+                jv = $"Bebener ora bakal sirna, {foe}!";
             }
             else if (s.Contains("bima"))
             {
-                id = "Maju kau, raksasa angkara murka!";
-                en = "Face me, demon of wicked greed!";
-                jv = "Maju kéné, buta angkara murka!";
+                id = $"Maju kau, {foe}! Rasakan pukulan Bima!";
+                en = $"Step up, {foe}! Feel Bima's strike!";
+                jv = $"Maju kéné, {foe}! Rasakna tandangku!";
             }
             else if (s.Contains("gatot"))
             {

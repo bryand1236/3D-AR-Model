@@ -154,7 +154,7 @@ public class RotateOnDrag : MonoBehaviour
 
     void Update()
     {
-        if (StartupAssetDownloader.IsModalActive || ARGuidanceHUD.IsScreenshotPreviewActive || !IsModelVisible())
+        if (StartupAssetDownloader.IsModalActive || ARGuidanceHUD.IsScreenshotPreviewActive || WayangCardGallery.IsOpen || !IsModelVisible())
         {
             if (isDragging)
             {

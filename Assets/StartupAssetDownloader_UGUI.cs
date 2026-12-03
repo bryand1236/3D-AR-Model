@@ -12,6 +12,7 @@ public class StartupAssetDownloader_UGUI : MonoBehaviour
 {
     private StartupAssetDownloader dl;
     private GameObject backdropGo;
+    private RectTransform modalCardRt;
     private Image modalBgImg;
 
     private TMP_Text titleText;
@@ -19,10 +20,18 @@ public class StartupAssetDownloader_UGUI : MonoBehaviour
 
     // Prompt state
     private GameObject promptGroup;
+    private bool showCustomList;
+    private GameObject customizeToggleGo;
+    private Image customizeToggleBg;
+    private TMP_Text customizeToggleText;
+    private TMP_Text summaryText;
+    private GameObject selectAllGo;
     private Image selectAllBg;
     private TMP_Text selectAllText;
+    private GameObject clearSelGo;
     private Image clearSelBg;
     private TMP_Text clearSelText;
+    private GameObject choicesScrollGo;
     private Image[] promptRowBgs;
     private TMP_Text[] promptRowLabels;
     private TMP_Text[] promptRowStatuses;
@@ -30,8 +39,6 @@ public class StartupAssetDownloader_UGUI : MonoBehaviour
     private TMP_Text primaryBtnText;
     private Image laterBtnBg;
     private TMP_Text laterBtnText;
-    private Image clearCacheBg;
-    private TMP_Text clearCacheText;
 
     // Downloading state
     private GameObject downloadingGroup;
@@ -132,15 +139,12 @@ public class StartupAssetDownloader_UGUI : MonoBehaviour
         if (secondarySprite == null && dl.BtnSecondaryTex != null)
         {
             secondarySprite = ToSlicedSprite(dl.BtnSecondaryTex, 21);
+            if (customizeToggleBg != null) customizeToggleBg.sprite = secondarySprite;
             if (selectAllBg != null) selectAllBg.sprite = secondarySprite;
             if (clearSelBg != null) clearSelBg.sprite = secondarySprite;
             if (laterBtnBg != null) laterBtnBg.sprite = secondarySprite;
             if (cancelDlBg != null) cancelDlBg.sprite = secondarySprite;
             if (msgSecondaryBg != null) msgSecondaryBg.sprite = secondarySprite;
-        }
-        if (clearCacheBg != null && clearCacheBg.sprite == null)
-        {
-            clearCacheBg.sprite = MakeWhitePillSprite();
         }
         if (barBgSprite == null && dl.BarBgTex != null)
         {
@@ -167,18 +171,27 @@ public class StartupAssetDownloader_UGUI : MonoBehaviour
     {
         titleText.text = L(lang, "Unduh Model Wayang 3D", "Download 3D Wayang Models", "Undhuh Modhèl Wayang 3D");
         subtitleText.text = L(lang,
-            "Pilih model 3D yang ingin diunduh untuk AR instan:",
-            "Choose 3D models to download for instant AR:",
-            "Pilih modhèl 3D kangge diundhuh supados AR langkung cepet:");
+            "Simpan model 3D di perangkat agar AR tampil instan:",
+            "Cache 3D models on your device for instant AR:",
+            "Simpen modhèl 3D ing piranti supaya AR langsung katon:");
+
+        if (modalCardRt != null)
+            modalCardRt.sizeDelta = new Vector2(820f, showCustomList ? 1480f : 720f);
+        if (selectAllGo != null) selectAllGo.SetActive(showCustomList);
+        if (clearSelGo != null) clearSelGo.SetActive(showCustomList);
+        if (choicesScrollGo != null) choicesScrollGo.SetActive(showCustomList);
+        if (summaryText != null) summaryText.gameObject.SetActive(!showCustomList);
 
         selectAllText.text = L(lang, "Pilih Semua", "Select All", "Pilih Kabeh");
-        clearSelText.text = L(lang, "Kosongkan Pilihan", "Clear Selection", "Busek Pilihan");
+        clearSelText.text = L(lang, "Kosongkan", "Clear", "Busek");
 
+        int selectedCount = 0;
         int missingCount = 0;
         long missingBytes = 0;
         for (int i = 0; i < StartupAssetDownloader.AllModels.Length; i++)
         {
             var entry = StartupAssetDownloader.AllModels[i];
+            if (entry.isSelected) selectedCount++;
             bool cached = StartupAssetDownloader.IsModelCached(entry);
             promptRowLabels[i].text = entry.isSelected ? entry.checkedRowLabel : entry.uncheckedRowLabel;
 
@@ -201,19 +214,39 @@ public class StartupAssetDownloader_UGUI : MonoBehaviour
             }
         }
 
+        int totalCount = StartupAssetDownloader.AllModels.Length;
+        if (customizeToggleText != null)
+        {
+            customizeToggleText.text = showCustomList
+                ? L(lang, "Sembunyikan daftar ^", "Hide character list ^", "Singidake dhaptar ^")
+                : L(lang, $"Pilih karakter ({selectedCount}/{totalCount}) v", $"Choose characters ({selectedCount}/{totalCount}) v", $"Pilih paraga ({selectedCount}/{totalCount}) v");
+        }
+        if (summaryText != null && !showCustomList)
+        {
+            summaryText.text = missingCount > 0
+                ? L(lang,
+                    $"{missingCount} model siap diunduh (~{StartupAssetDownloader.FormatBytes(missingBytes)}).",
+                    $"{missingCount} models ready to download (~{StartupAssetDownloader.FormatBytes(missingBytes)}).",
+                    $"{missingCount} modhèl siap diundhuh (~{StartupAssetDownloader.FormatBytes(missingBytes)}).")
+                : L(lang,
+                    "Semua model pilihan sudah tersimpan di perangkat.",
+                    "All selected models are already cached on this device.",
+                    "Kabeh modhèl pilihan wis kasimpen ing piranti.");
+        }
+
         primaryBtnText.text = missingCount > 0
             ? L(lang,
-                $"Unduh Pilihan ({missingCount})  •  ~{StartupAssetDownloader.FormatBytes(missingBytes)}",
-                $"Download Selected ({missingCount})  •  ~{StartupAssetDownloader.FormatBytes(missingBytes)}",
-                $"Undhuh Pilihan ({missingCount})  •  ~{StartupAssetDownloader.FormatBytes(missingBytes)}")
-            : L(lang, "Semua Pilihan Tersedia (Mulai AR)", "All Selected Ready (Start AR)", "Kabeh Pilihan Cumepak (Miwiti AR)");
+                $"Unduh ({missingCount})  •  ~{StartupAssetDownloader.FormatBytes(missingBytes)}",
+                $"Download ({missingCount})  •  ~{StartupAssetDownloader.FormatBytes(missingBytes)}",
+                $"Undhuh ({missingCount})  •  ~{StartupAssetDownloader.FormatBytes(missingBytes)}")
+            : L(lang, "Mulai Jelajah AR", "Start AR Experience", "Miwiti Jelajah AR");
 
         laterBtnText.text = L(lang, "Nanti Saja (Unduh Saat Pindai)", "Later (Download on Scan)", "Mengko Wae (Undhuh Pas Dipindai)");
-        clearCacheText.text = L(lang, "Hapus Cache", "Clear Cache", "Busak Cache");
     }
 
     private void UpdateDownloading(int lang)
     {
+        if (modalCardRt != null) modalCardRt.sizeDelta = new Vector2(820f, 1480f);
         titleText.text = L(lang, "Mengunduh Model 3D...", "Downloading 3D Models...", "Ngemot / Ngundhuh Modhèl 3D...");
         subtitleText.text = "";
         dlStatusText.text = dl.CurrentStatusMessage;
@@ -265,6 +298,7 @@ public class StartupAssetDownloader_UGUI : MonoBehaviour
 
     private void UpdateCompleted(int lang)
     {
+        if (modalCardRt != null) modalCardRt.sizeDelta = new Vector2(820f, 700f);
         titleText.text = L(lang, "Unduhan Berhasil!", "Download Complete!", "Pangundhuhan Kasil!");
         subtitleText.text = "";
         messageBodyText.text = L(lang,
@@ -277,6 +311,7 @@ public class StartupAssetDownloader_UGUI : MonoBehaviour
 
     private void UpdateFailed(int lang)
     {
+        if (modalCardRt != null) modalCardRt.sizeDelta = new Vector2(820f, 700f);
         titleText.text = L(lang, "Unduhan Terputus", "Download Interrupted", "Pangundhuhan Pedhot");
         subtitleText.text = "";
         messageBodyText.text = string.IsNullOrEmpty(dl.ErrorMessage)
@@ -306,8 +341,10 @@ public class StartupAssetDownloader_UGUI : MonoBehaviour
         Image bg = backdropGo.AddComponent<Image>();
         bg.color = new Color(0.04f, 0.02f, 0.01f, 0.85f);
 
-        GameObject card = CreateSliced("ModalCard", backdropGo.transform, new Vector2(0.5f, 0.5f),
-            new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(820f, 1480f), null, out modalBgImg);
+        Transform safeArea = SafeAreaFitter.CreateSafeAreaContainer(backdropGo.transform);
+        GameObject card = CreateSliced("ModalCard", safeArea, new Vector2(0.5f, 0.5f),
+            new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(820f, 720f), null, out modalBgImg);
+        modalCardRt = card.GetComponent<RectTransform>();
 
         GameObject contentWrap = CreateRect("ContentWrap", card.transform, new Vector2(0.5f, 0.5f),
             new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(710f, 1160f));
@@ -330,20 +367,33 @@ public class StartupAssetDownloader_UGUI : MonoBehaviour
         promptGroup = CreateRect("PromptGroup", parent, Vector2.zero, Vector2.one,
             new Vector2(0.5f, 0.5f), new Vector2(0f, -65f), new Vector2(-64f, -190f));
 
-        // Quick row: [Select All] [Clear Selection]
-        CreateSliced("SelectAllBtn", promptGroup.transform, new Vector2(0f, 1f), new Vector2(0.49f, 1f),
-            new Vector2(0.5f, 1f), new Vector2(0f, 0f), new Vector2(0f, 76f), () => StartupAssetDownloader.SelectAll(), out selectAllBg);
-        selectAllText = CreateLabel("Lbl", promptGroup.transform.Find("SelectAllBtn"), "", 29f, FontStyles.Normal, BodyCol,
+        // Compact summary & progressive disclosure toggle
+        summaryText = CreateLabel("SummaryTxt", promptGroup.transform, "", 27f, FontStyles.Normal, BodyCol,
+            new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -34f), new Vector2(0f, 68f));
+
+        customizeToggleGo = CreateSliced("CustomizeToggleBtn", promptGroup.transform, new Vector2(0f, 1f), new Vector2(1f, 1f),
+            new Vector2(0.5f, 1f), new Vector2(0f, -104f), new Vector2(0f, 66f), () =>
+            {
+                showCustomList = !showCustomList;
+            }, out customizeToggleBg);
+        customizeToggleText = CreateLabel("Lbl", customizeToggleGo.transform, "", 27f, FontStyles.Bold, SelectedGold,
             Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
 
-        CreateSliced("ClearSelBtn", promptGroup.transform, new Vector2(0.51f, 1f), new Vector2(1f, 1f),
-            new Vector2(0.5f, 1f), new Vector2(0f, 0f), new Vector2(0f, 76f), () => StartupAssetDownloader.DeselectAll(), out clearSelBg);
-        clearSelText = CreateLabel("Lbl", promptGroup.transform.Find("ClearSelBtn"), "", 29f, FontStyles.Normal, BodyCol,
+        // Quick row: [Select All] [Clear Selection] (shown when expanded)
+        selectAllGo = CreateSliced("SelectAllBtn", promptGroup.transform, new Vector2(0f, 1f), new Vector2(0.49f, 1f),
+            new Vector2(0.5f, 1f), new Vector2(0f, -182f), new Vector2(0f, 68f), () => StartupAssetDownloader.SelectAll(), out selectAllBg);
+        selectAllText = CreateLabel("Lbl", selectAllGo.transform, "", 27f, FontStyles.Normal, BodyCol,
             Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
 
-        // Scrollable Viewport + Scrollbar for the 6 Wayang rows
-        GameObject scrollGo = CreateRect("ChoicesScroll", promptGroup.transform, new Vector2(0f, 0f), new Vector2(1f, 1f),
-            new Vector2(0.5f, 0.5f), new Vector2(0f, 94f), new Vector2(0f, -368f));
+        clearSelGo = CreateSliced("ClearSelBtn", promptGroup.transform, new Vector2(0.51f, 1f), new Vector2(1f, 1f),
+            new Vector2(0.5f, 1f), new Vector2(0f, -182f), new Vector2(0f, 68f), () => StartupAssetDownloader.DeselectAll(), out clearSelBg);
+        clearSelText = CreateLabel("Lbl", clearSelGo.transform, "", 27f, FontStyles.Normal, BodyCol,
+            Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+
+        // Scrollable Viewport + Scrollbar for the 6 Wayang rows (shown when expanded)
+        choicesScrollGo = CreateRect("ChoicesScroll", promptGroup.transform, new Vector2(0f, 0f), new Vector2(1f, 1f),
+            new Vector2(0.5f, 0.5f), new Vector2(0f, -20f), new Vector2(0f, -490f));
+        GameObject scrollGo = choicesScrollGo;
         ScrollRect sr = scrollGo.AddComponent<ScrollRect>();
         sr.horizontal = false;
         sr.vertical = true;
@@ -408,14 +458,14 @@ public class StartupAssetDownloader_UGUI : MonoBehaviour
 
         // Subtle gold hairline divider above action buttons
         GameObject divGo = CreateRect("Divider", promptGroup.transform, new Vector2(0f, 0f), new Vector2(1f, 0f),
-            new Vector2(0.5f, 0f), new Vector2(0f, 266f), new Vector2(0f, 1.5f));
+            new Vector2(0.5f, 0f), new Vector2(0f, 198f), new Vector2(0f, 1.5f));
         Image divImg = divGo.AddComponent<Image>();
         divImg.color = new Color(0.85f, 0.68f, 0.25f, 0.25f);
         divImg.raycastTarget = false;
 
-        // Primary Download Selected Pill
+        // Primary Download Pill
         CreateSliced("PrimaryBtn", promptGroup.transform, new Vector2(0f, 0f), new Vector2(1f, 0f),
-            new Vector2(0.5f, 0f), new Vector2(0f, 168f), new Vector2(0f, 84f), () =>
+            new Vector2(0.5f, 0f), new Vector2(0f, 102f), new Vector2(0f, 84f), () =>
             {
                 if (StartupAssetDownloader.GetSelectedMissingCount() > 0) dl.StartDownloadSelected();
                 else dl.CloseDialog();
@@ -425,19 +475,8 @@ public class StartupAssetDownloader_UGUI : MonoBehaviour
 
         // Later Pill
         CreateSliced("LaterBtn", promptGroup.transform, new Vector2(0f, 0f), new Vector2(1f, 0f),
-            new Vector2(0.5f, 0f), new Vector2(0f, 72f), new Vector2(0f, 84f), () => dl.CloseDialog(), out laterBtnBg);
+            new Vector2(0.5f, 0f), new Vector2(0f, 6f), new Vector2(0f, 84f), () => dl.CloseDialog(), out laterBtnBg);
         laterBtnText = CreateLabel("Lbl", promptGroup.transform.Find("LaterBtn"), "", 29f, FontStyles.Normal, BodyCol,
-            Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-
-        // Clear Cache Pill directly under Later (red, closer to bottom)
-        CreateSliced("ClearCacheBtn", promptGroup.transform, new Vector2(0f, 0f), new Vector2(1f, 0f),
-            new Vector2(0.5f, 0f), new Vector2(0f, -24f), new Vector2(0f, 84f), () =>
-            {
-                dl.CloseDialog();
-                if (ARGuidanceHUD.Instance != null) ARGuidanceHUD.Instance.OpenCacheConfirm();
-            }, out clearCacheBg);
-        clearCacheBg.color = new Color(0.95f, 0.14f, 0.14f, 1f);
-        clearCacheText = CreateLabel("Lbl", promptGroup.transform.Find("ClearCacheBtn"), "Hapus Cache", 29f, FontStyles.Bold, Color.white,
             Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
     }
 
@@ -515,27 +554,6 @@ public class StartupAssetDownloader_UGUI : MonoBehaviour
     private static string L(int lang, string id, string en, string jv)
     {
         return lang == 1 ? en : (lang == 2 ? jv : id);
-    }
-
-    private static Sprite MakeWhitePillSprite()
-    {
-        int w = 96, h = 44, r = 21;
-        Texture2D tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
-        tex.filterMode = FilterMode.Bilinear;
-        Color[] pix = new Color[w * h];
-        for (int y = 0; y < h; y++)
-        {
-            for (int x = 0; x < w; x++)
-            {
-                float cx = Mathf.Clamp(x, r - 0.5f, w - r - 0.5f);
-                float cy = Mathf.Clamp(y, r - 0.5f, h - r - 0.5f);
-                float dist = Mathf.Sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy));
-                pix[y * w + x] = new Color(1f, 1f, 1f, Mathf.Clamp01(r - dist + 0.65f));
-            }
-        }
-        tex.SetPixels(pix);
-        tex.Apply();
-        return ToSlicedSprite(tex, r);
     }
 
     private static Sprite ToSlicedSprite(Texture2D tex, int border)

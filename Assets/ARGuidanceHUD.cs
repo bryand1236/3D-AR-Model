@@ -1591,10 +1591,10 @@ public class ARGuidanceHUD : MonoBehaviour
 
 #if UNITY_WEBGL && !UNITY_EDITOR
     [DllImport("__Internal")]
-    private static extern void WayangSavePngToBrowser(byte[] data, int length, string fileName);
+    private static extern void WayangSavePngToBrowser(byte[] data, int length, string fileName, int langIdx);
 
     [DllImport("__Internal")]
-    private static extern int WayangStartVideoRecording();
+    private static extern int WayangStartVideoRecording(int langIdx);
 
     [DllImport("__Internal")]
     private static extern int WayangStopVideoRecording();
@@ -1702,10 +1702,11 @@ public class ARGuidanceHUD : MonoBehaviour
             yield break;
         }
 
-        // Save immediately to the app's own cache directory
+        // Save immediately to the app's own cache directory (native/editor only)
         string timestamp = System.DateTime.Now.ToString("yyyyMMdd_HHmmss");
         string fileDisplayName = $"WayangAR_{timestamp}.png";
         string cachedPath = "";
+#if !UNITY_WEBGL || UNITY_EDITOR
         try
         {
             string cacheDir = Path.Combine(Application.persistentDataPath, "Screenshots");
@@ -1717,6 +1718,7 @@ public class ARGuidanceHUD : MonoBehaviour
         {
             Debug.LogWarning("[ARGuidanceHUD] Cache write warning: " + ex.Message);
         }
+#endif
 
         DiscardPendingScreenshot(deleteCachedFile: true);
         pendingScreenshotTex = screenTex;
@@ -1845,14 +1847,13 @@ public class ARGuidanceHUD : MonoBehaviour
 #if UNITY_WEBGL && !UNITY_EDITOR
         try
         {
-            WayangSavePngToBrowser(pngBytes, pngBytes.Length, fileDisplayName);
+            WayangSavePngToBrowser(pngBytes, pngBytes.Length, fileDisplayName, LanguageSwitcher.GlobalLanguageIndex);
         }
         catch (System.Exception ex)
         {
             Debug.LogError("[ARGuidanceHUD] WebGL save error: " + ex.Message);
         }
-        ShowPhotoSavedToast();
-        Debug.Log("[ARGuidanceHUD] WebGL screenshot cached & download triggered: " + cachedPath);
+        Debug.Log("[ARGuidanceHUD] WebGL screenshot save modal opened: " + fileDisplayName);
 #elif UNITY_ANDROID && !UNITY_EDITOR
         string requiredPerm = GetAndroidMediaPermission();
         if (!UnityEngine.Android.Permission.HasUserAuthorizedPermission(requiredPerm))
@@ -1959,7 +1960,7 @@ public class ARGuidanceHUD : MonoBehaviour
 #endif
 
 #if UNITY_WEBGL && !UNITY_EDITOR
-        int started = WayangStartVideoRecording();
+        int started = WayangStartVideoRecording(LanguageSwitcher.GlobalLanguageIndex);
         if (started == 1)
         {
             isRecordingVideo = true;
@@ -1994,11 +1995,12 @@ public class ARGuidanceHUD : MonoBehaviour
 #endif
 
         videoRecordedDuration = Mathf.Max(0.1f, Time.realtimeSinceStartup - videoRecordStartTime);
-        StartCoroutine(CaptureVideoThumbRoutine());
         isRecordingVideo = false;
 
 #if UNITY_WEBGL && !UNITY_EDITOR
         WayangStopVideoRecording();
+#else
+        StartCoroutine(CaptureVideoThumbRoutine());
 #endif
     }
 
