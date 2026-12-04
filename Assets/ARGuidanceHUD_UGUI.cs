@@ -53,6 +53,9 @@ public class ARGuidanceHUD_UGUI : MonoBehaviour
     private RawImage galleryBgImg;
     private RawImage galleryIconImg;
     private TMP_Text galleryLabelText;
+    private GameObject swapCamBtnGo;
+    private RawImage swapCamBgImg;
+    private RawImage swapCamIconImg;
     private GameObject recDurationGo;
     private Image recDurBg;
     private TMP_Text recDurationText;
@@ -388,7 +391,7 @@ public class ARGuidanceHUD_UGUI : MonoBehaviour
             }
         }
 
-        // 6. Gallery Button + Shutter + Recording Duration + Mode Pill
+        // 6. Gallery Button + Shutter + Swap Camera (Zappar only) + Recording Duration + Mode Pill
         if (galleryBtnGo != null)
         {
             galleryBtnGo.SetActive(!hud.IsRecordingVideo);
@@ -396,6 +399,14 @@ public class ARGuidanceHUD_UGUI : MonoBehaviour
                 galleryBgImg.texture = MakeCircleBtnBgTex(96);
             if (galleryLabelText != null)
                 galleryLabelText.text = LanguageSwitcher.GlobalLanguageIndex == 1 ? "Gallery" : "Galeri";
+        }
+        if (swapCamBtnGo != null)
+        {
+            swapCamBtnGo.SetActive(hud.IsZapparScene && !hud.IsRecordingVideo);
+            if (swapCamBgImg != null && swapCamBgImg.texture == null)
+                swapCamBgImg.texture = MakeCircleBtnBgTex(96);
+            if (swapCamIconImg != null && swapCamIconImg.texture == null)
+                swapCamIconImg.texture = MakeCameraSwapIconTex(64);
         }
         if (shutterGo != null) shutterGo.SetActive(hud.ShowSnapshotButton);
         if (hud.ShowSnapshotButton)
@@ -727,6 +738,25 @@ public class ARGuidanceHUD_UGUI : MonoBehaviour
         glRt.anchoredPosition = new Vector2(0f, -6f);
         glRt.sizeDelta = new Vector2(110f, 26f);
 
+        // Swap Camera Button (to the right of Shutter in bottom dock, ZapparARScene only)
+        swapCamBtnGo = CreateRect("SwapCameraButton", dock.transform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+            new Vector2(0.5f, 0.5f), new Vector2(166f, 161f), new Vector2(88f, 88f));
+        swapCamBgImg = swapCamBtnGo.AddComponent<RawImage>();
+        swapCamBgImg.texture = MakeCircleBtnBgTex(96);
+        Button swapCamBtn = swapCamBtnGo.AddComponent<Button>();
+        ApplyTapFeedback(swapCamBtn);
+        swapCamBtn.onClick.AddListener(() =>
+        {
+            if (ARAudioManager.Instance != null) ARAudioManager.Instance.PlayButtonClick();
+            if (hud != null) hud.SwitchCameraFacing();
+        });
+        GameObject swapCamIconGo = CreateRect("SwapCameraIcon", swapCamBtnGo.transform, new Vector2(0.5f, 0.5f),
+            new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(52f, 52f));
+        swapCamIconImg = swapCamIconGo.AddComponent<RawImage>();
+        swapCamIconImg.texture = MakeCameraSwapIconTex(64);
+        swapCamIconImg.raycastTarget = false;
+        swapCamBtnGo.SetActive(hud != null && hud.IsZapparScene);
+
         // Recording Duration Pill (only MM:SS above shutter)
         recDurationGo = CreateSlicedPill("RecordingDuration", dock.transform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
             new Vector2(0.5f, 0f), new Vector2(0f, 246f), new Vector2(150f, 58f), null, out recDurBg);
@@ -991,6 +1021,7 @@ public class ARGuidanceHUD_UGUI : MonoBehaviour
 
     private static Texture2D cachedCircleBgTex;
     private static Texture2D cachedCogTex;
+    private static Texture2D cachedCamSwapIconTex;
 
     private static Texture2D MakeCircleBtnBgTex(int size)
     {
@@ -1050,6 +1081,99 @@ public class ARGuidanceHUD_UGUI : MonoBehaviour
         tex.Apply();
         cachedCogTex = tex;
         return cachedCogTex;
+    }
+
+    private static Texture2D MakeCameraSwapIconTex(int size)
+    {
+        if (cachedCamSwapIconTex != null) return cachedCamSwapIconTex;
+        var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+        tex.filterMode = FilterMode.Bilinear;
+        var pix = new Color[size * size];
+        float c = (size - 1) * 0.5f;
+        float halfSize = size * 0.5f;
+        float invHalf = 1f / halfSize;
+        Color gold = new Color(0.95f, 0.78f, 0.32f, 1f);
+
+        const float arcR = 0.72f;
+        const float arcHalfW = 0.055f;
+        float topA0 = 38f * Mathf.Deg2Rad;
+        float topA1 = 155f * Mathf.Deg2Rad;
+        float topTipA = 19f * Mathf.Deg2Rad;
+        Vector2 topTriA = new Vector2(Mathf.Cos(topA0), Mathf.Sin(topA0)) * (arcR - 0.145f);
+        Vector2 topTriB = new Vector2(Mathf.Cos(topA0), Mathf.Sin(topA0)) * (arcR + 0.145f);
+        Vector2 topTriC = new Vector2(Mathf.Cos(topTipA), Mathf.Sin(topTipA)) * arcR;
+
+        float botA0 = 218f * Mathf.Deg2Rad;
+        float botA1 = 335f * Mathf.Deg2Rad;
+        float botTipA = 199f * Mathf.Deg2Rad;
+        Vector2 botTriA = new Vector2(Mathf.Cos(botA0), Mathf.Sin(botA0)) * (arcR - 0.145f);
+        Vector2 botTriB = new Vector2(Mathf.Cos(botA0), Mathf.Sin(botA0)) * (arcR + 0.145f);
+        Vector2 botTriC = new Vector2(Mathf.Cos(botTipA), Mathf.Sin(botTipA)) * arcR;
+
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                Vector2 p = new Vector2((x - c) * invHalf, (y - c) * invHalf);
+
+                // Central compact camera silhouette with top viewfinder bump and lens cutout
+                float bodySd = SdRoundedBox(p - new Vector2(0f, -0.04f), new Vector2(0.38f, 0.24f), 0.08f);
+                float bumpSd = SdRoundedBox(p - new Vector2(0f, 0.21f), new Vector2(0.15f, 0.09f), 0.045f);
+                float lensCutSd = (p - new Vector2(0f, -0.04f)).magnitude - 0.13f;
+                float camSd = Mathf.Max(Mathf.Min(bodySd, bumpSd), -lensCutSd);
+
+                // Two clockwise curved swap arrows around the camera
+                float topArcSd = Mathf.Min(SdArc(p, arcR, topA0, topA1, arcHalfW), SdTriangle(p, topTriA, topTriB, topTriC));
+                float botArcSd = Mathf.Min(SdArc(p, arcR, botA0, botA1, arcHalfW), SdTriangle(p, botTriA, botTriB, botTriC));
+                float sd = Mathf.Min(camSd, Mathf.Min(topArcSd, botArcSd));
+
+                float a = Mathf.Clamp01(0.75f - sd * halfSize);
+                pix[y * size + x] = a > 0f ? new Color(gold.r, gold.g, gold.b, a) : Color.clear;
+            }
+        }
+        tex.SetPixels(pix);
+        tex.Apply();
+        cachedCamSwapIconTex = tex;
+        return cachedCamSwapIconTex;
+    }
+
+    private static float SdRoundedBox(Vector2 p, Vector2 b, float r)
+    {
+        Vector2 q = new Vector2(Mathf.Abs(p.x) - b.x + r, Mathf.Abs(p.y) - b.y + r);
+        return Mathf.Min(Mathf.Max(q.x, q.y), 0f) + new Vector2(Mathf.Max(q.x, 0f), Mathf.Max(q.y, 0f)).magnitude - r;
+    }
+
+    private static float SdArc(Vector2 p, float r, float a0, float a1, float halfThick)
+    {
+        float ang = Mathf.Atan2(p.y, p.x);
+        if (ang < 0f) ang += Mathf.PI * 2f;
+        float dist;
+        if (ang >= a0 && ang <= a1)
+        {
+            dist = Mathf.Abs(p.magnitude - r);
+        }
+        else
+        {
+            Vector2 p0 = new Vector2(Mathf.Cos(a0), Mathf.Sin(a0)) * r;
+            Vector2 p1 = new Vector2(Mathf.Cos(a1), Mathf.Sin(a1)) * r;
+            dist = Mathf.Min((p - p0).magnitude, (p - p1).magnitude);
+        }
+        return dist - halfThick;
+    }
+
+    private static float SdTriangle(Vector2 p, Vector2 a, Vector2 b, Vector2 c)
+    {
+        Vector2 e0 = b - a, e1 = c - b, e2 = a - c;
+        Vector2 v0 = p - a, v1 = p - b, v2 = p - c;
+        Vector2 pq0 = v0 - e0 * Mathf.Clamp01(Vector2.Dot(v0, e0) / Vector2.Dot(e0, e0));
+        Vector2 pq1 = v1 - e1 * Mathf.Clamp01(Vector2.Dot(v1, e1) / Vector2.Dot(e1, e1));
+        Vector2 pq2 = v2 - e2 * Mathf.Clamp01(Vector2.Dot(v2, e2) / Vector2.Dot(e2, e2));
+        float s = Mathf.Sign(e0.x * e2.y - e0.y * e2.x);
+        Vector2 d0 = new Vector2(Vector2.Dot(pq0, pq0), s * (v0.x * e0.y - v0.y * e0.x));
+        Vector2 d1 = new Vector2(Vector2.Dot(pq1, pq1), s * (v1.x * e1.y - v1.y * e1.x));
+        Vector2 d2 = new Vector2(Vector2.Dot(pq2, pq2), s * (v2.x * e2.y - v2.y * e2.x));
+        Vector2 d = Vector2.Min(Vector2.Min(d0, d1), d2);
+        return -Mathf.Sqrt(d.x) * Mathf.Sign(d.y);
     }
 
     private static Texture2D cachedRingTex;

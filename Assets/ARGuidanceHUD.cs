@@ -4,6 +4,8 @@ using System.IO;
 using System.Runtime.InteropServices;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.SceneManagement;
+using Zappar;
 #if ENABLE_INPUT_SYSTEM
 using UnityEngine.InputSystem;
 #endif
@@ -32,6 +34,7 @@ public class ARGuidanceHUD : MonoBehaviour
     public bool IsPairInteracting => isPairInteracting;
     public float PairInteractionHudDim => isPairInteracting ? 0.35f : 1.0f;
     public bool IsCacheConfirmOpen => isCacheConfirmOpen;
+    public bool IsZapparScene => isZapparScene;
     public CaptureMode CurrentCaptureMode => currentCaptureMode;
     public float VideoRecordStartTime => videoRecordStartTime;
     public float VideoRecordedDuration => videoRecordedDuration;
@@ -119,6 +122,7 @@ public class ARGuidanceHUD : MonoBehaviour
     private string currentTrackedName = "";
     private bool hasTrackedCard = false;
     private bool isFrontCamera = false;
+    private bool isZapparScene = false;
 
     // Snapshot & Feedback state
     public enum CaptureMode { Photo = 0, Video = 1 }
@@ -217,6 +221,8 @@ public class ARGuidanceHUD : MonoBehaviour
     {
         instance = this;
         isMobileDevice = Application.isMobilePlatform;
+        isZapparScene = SceneManager.GetActiveScene().name.IndexOf("Zappar", System.StringComparison.OrdinalIgnoreCase) >= 0
+                        || FindAnyObjectByType<ZapparBaseCamera>() != null;
 #if UNITY_ANDROID || UNITY_IOS || UNITY_WEBGL
         showCameraSwitchButton = false;
 #endif
@@ -1485,14 +1491,72 @@ public class ARGuidanceHUD : MonoBehaviour
     }
 
     /// <summary>
-    /// Switches between Front and Back camera across mobile devices and desktop webcams.
-    /// Note: Modern Vuforia Engine on mobile exclusively requires the rear camera for image target tracking.
+    /// Switches between Front and Back camera. Supports ZapparARScene across WebGL/mobile/Editor
+    /// and desktop webcams for Vuforia.
     /// </summary>
     public void SwitchCameraFacing()
     {
         if (ARAudioManager.Instance != null)
         {
             ARAudioManager.Instance.PlayButtonClick();
+        }
+
+        ZapparBaseCamera zapparCam = FindAnyObjectByType<ZapparBaseCamera>();
+        if (zapparCam != null)
+        {
+            bool nextFront = !zapparCam.FrontFacingCamera;
+#if UNITY_EDITOR
+            int camCount = Z.CameraCount();
+            if (camCount > 1)
+            {
+                string currentId = zapparCam.EditorCameraId;
+                string chosenName = null;
+                for (int i = 0; i < camCount; i++)
+                {
+                    if (Z.CameraUserFacing(i) == nextFront)
+                    {
+                        chosenName = Z.CameraName(i);
+                        break;
+                    }
+                }
+                if (string.IsNullOrEmpty(chosenName))
+                {
+                    for (int i = 0; i < camCount; i++)
+                    {
+                        string candidate = Z.CameraName(i);
+                        if (!string.Equals(candidate, currentId, System.StringComparison.Ordinal))
+                        {
+                            chosenName = candidate;
+                            break;
+                        }
+                    }
+                }
+                if (!string.IsNullOrEmpty(chosenName))
+                {
+                    zapparCam.EditorCameraId = chosenName;
+                }
+            }
+#endif
+            bool switched = nextFront
+                ? zapparCam.SwitchToFrontCameraMode(true)
+                : zapparCam.SwitchToRearCameraMode(false);
+            if (!switched)
+            {
+                ShowToast(LanguageSwitcher.GlobalLanguageIndex == 1
+                    ? "Camera is initializing..."
+                    : (LanguageSwitcher.GlobalLanguageIndex == 2 ? "Kamera lagi disiapake..." : "Kamera sedang disiapkan..."), 1.8f);
+                return;
+            }
+
+            isFrontCamera = zapparCam.FrontFacingCamera;
+            string zToast = LanguageSwitcher.GlobalLanguageIndex == 1
+                ? (isFrontCamera ? "Front Camera" : "Back Camera")
+                : (LanguageSwitcher.GlobalLanguageIndex == 2
+                    ? (isFrontCamera ? "Kamera Ngarep" : "Kamera Mburi")
+                    : (isFrontCamera ? "Kamera Depan" : "Kamera Belakang"));
+            ShowToast(zToast, 1.8f);
+            Debug.Log($"[ARGuidanceHUD] Zappar camera switched to: {(isFrontCamera ? "Front" : "Back")}");
+            return;
         }
 
 #if UNITY_ANDROID || UNITY_IOS || UNITY_WEBGL

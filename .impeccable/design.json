@@ -1,0 +1,78 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-03T03:14:00Z",
+  "title": "Design System: Wayang AR",
+  "extensions": {
+    "colorMeta": {
+      "brass-accent": { "role": "primary", "displayName": "Gilded Brass Accent", "canonical": "#e5a93b", "tonalRamp": ["#2d2009", "#5c4212", "#8b641c", "#ba8628", "#e5a93b", "#ecc067", "#f3d798", "#faf0d4"] },
+      "brass-hairline": { "role": "primary", "displayName": "Antique Brass Hairline", "canonical": "#9e7838", "tonalRamp": ["#21190c", "#423217", "#634b23", "#81622e", "#9e7838", "#b69458", "#ceb484", "#e6d8bd"] },
+      "outer-teak": { "role": "neutral", "displayName": "Outer Charred Teak", "canonical": "#120d09", "tonalRamp": ["#0a0705", "#120d09", "#241a12", "#3a2b1e", "#543f2d", "#745b45", "#9c836d", "#cfc1b3"] },
+      "drawer-teak": { "role": "neutral", "displayName": "Drawer Dark Teak", "canonical": "#140f0b", "tonalRamp": ["#0c0907", "#140f0b", "#261c14", "#3d2d20", "#584331", "#78604b", "#a18974", "#d2c5b8"] },
+      "blencong-glow": { "role": "neutral", "displayName": "Blencong Amber Glow", "canonical": "#2b1f16", "tonalRamp": ["#17100c", "#2b1f16", "#423022", "#5d4431", "#7b5d46", "#9d7e66", "#bfa793", "#e2d6cc"] },
+      "parchment-ivory": { "role": "neutral", "displayName": "Parchment Ivory", "canonical": "#f7efe2", "tonalRamp": ["#2c261f", "#4c4338", "#6f6455", "#938674", "#b8aa97", "#dad0c0", "#eee4d4", "#f7efe2"] }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Character Heading", "purpose": "Primary character display name in lore drawer." },
+      "body": { "displayName": "Lore Copy", "purpose": "Scrollable trilingual biography copy." },
+      "label": { "displayName": "Stage & Tab Label", "purpose": "Character tab names and stage triggers." }
+    },
+    "shadows": [
+      { "name": "flat-tonal", "value": "none", "purpose": "Surfaces stay matte and unshadowed; depth comes from scrims, 2px brass hairlines, and 3D stage lighting." }
+    ],
+    "motion": [
+      { "name": "camera-orbit-damping", "value": "exp-out lerp(14 * unscaledDeltaTime)", "purpose": "Smooth 360-degree camera orbit and zoom damping." },
+      { "name": "card-tilt-mode", "value": "lerp(10 * unscaledDeltaTime)", "purpose": "Tilts card between horizontal 3D view and upright Card Only view." }
+    ],
+    "breakpoints": [
+      { "name": "portrait", "value": "aspect <= 1.05 (1080x1920 ref)" },
+      { "name": "landscape", "value": "aspect > 1.05 (1920x1080 ref)" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Stage Action Trigger",
+      "kind": "button",
+      "refersTo": "button-stage",
+      "description": "Compact backlit-stage trigger for Card Only toggle, voice playback, and camera reset.",
+      "html": "<button class=\"ds-btn-stage\">Kartu Saja</button>",
+      "css": ".ds-btn-stage { background: rgba(24,18,12,0.9); color: #f7efe2; border: 1.5px solid #9e7838; border-radius: 16px; height: 56px; padding: 0 16px; font-weight: 700; cursor: pointer; transition: background 0.08s ease; } .ds-btn-stage:hover { background: #2b1f16; }"
+    },
+    {
+      "name": "Stage Active Trigger",
+      "kind": "button",
+      "refersTo": "button-stage-active",
+      "description": "Highlighted brass state for active Card Only or playing audio control.",
+      "html": "<button class=\"ds-btn-stage-active\">3D + Kartu</button>",
+      "css": ".ds-btn-stage-active { background: #e5a93b; color: #140f0b; border: 1.5px solid #e5a93b; border-radius: 16px; height: 56px; padding: 0 16px; font-weight: 700; cursor: pointer; }"
+    },
+    {
+      "name": "Character Underline Tab",
+      "kind": "nav",
+      "refersTo": "tab-underline",
+      "description": "Unboxed horizontal character selector tab inside the teak drawer.",
+      "html": "<button class=\"ds-tab-active\">Arjuna</button>",
+      "css": ".ds-tab-active { background: transparent; color: #f7efe2; border: none; border-bottom: 3px solid #e5a93b; height: 64px; padding: 0 12px; font-weight: 700; cursor: pointer; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Kelir Dalang Stage",
+    "overview": "Wayang AR stages traditional Javanese Wayang Kulit figures inside a full-bleed dark-ironwood stage softly backlit like a kelir cloth screen under a blencong oil lamp, keeping chrome restrained so gold leaf and collector artwork lead.",
+    "keyCharacteristics": [
+      "Full-bleed backlit kelir 3D stage with zero nested box modals",
+      "Strict 3-core palette plus 1 gilded brass accent reserved for active state and drawer seam",
+      "Underline character tab rail showing all 6 figures cleanly",
+      "Adaptive Portrait (66/34) and Landscape (58/42) responsive split"
+    ],
+    "rules": [
+      { "name": "The One Brass Voice Rule", "body": "#e5a93b highlights active focus and active state toggles only, keeping idle controls matte.", "section": "colors" }
+    ],
+    "dos": [
+      "Do keep all foreground/background pairs at >= 4.5:1 WCAG AA contrast.",
+      "Do calibrate gallery lights carefully (6.5f key, 5.5f rim) to preserve metallic gold textures."
+    ],
+    "donts": [
+      "Don't stack rounded card chrome inside rounded modal boxes.",
+      "Don't use em dashes (—) in interface copy."
+    ]
+  }
+}

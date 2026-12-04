@@ -697,7 +697,7 @@ public class WayangPairInteraction : MonoBehaviour
         else if (h.Contains("gatot"))
         {
             id = "Otot kawat tulang besi siap melayanimu!";
-            en = "Muscles of wire, bones of iron — I accept!";
+            en = "Muscles of wire, bones of iron, I accept!";
             jv = "Otot kawat balung wesi siap ngadhepi!";
         }
         else if (h.Contains("puntadewa"))
@@ -709,7 +709,7 @@ public class WayangPairInteraction : MonoBehaviour
         else
         {
             id = "Baiklah, mari kita uji kesaktian di medan laga!";
-            en = "Very well — let us settle this in battle!";
+            en = "Very well, let us settle this in battle!";
             jv = "Yèn mengkono, ayo tandhing ing paprangan!";
         }
     }

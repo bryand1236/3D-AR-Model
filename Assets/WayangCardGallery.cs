@@ -36,13 +36,19 @@ public class WayangCardGallery : MonoBehaviour
         "Arjuna", "Bima", "Gatotkaca", "Puntadewa", "Rahwana", "Semar"
     };
 
-    private static readonly Color Ivory = new Color(0.96f, 0.93f, 0.88f, 1f);
-    private static readonly Color Gold = new Color(1.0f, 0.72f, 0.20f, 1f);
-    private static readonly Color SoftGold = new Color(1.0f, 0.91f, 0.64f, 1f);
-    private static readonly Color DarkTeak = new Color(0.11f, 0.07f, 0.05f, 0.96f);
-    private static readonly Color PanelTint = new Color(0.16f, 0.11f, 0.08f, 0.94f);
-    private static readonly Color PillActiveColor = new Color(0.76f, 0.38f, 0.12f, 0.98f);
-    private static readonly Color PillIdleColor = new Color(0.18f, 0.12f, 0.08f, 0.92f);
+    // Kelir Dalang Stage palette (3 cores + 1 deliberate gilded-brass accent)
+    private static readonly Color OuterTeak = new Color(0.071f, 0.051f, 0.035f, 1f);          // #120D09
+    private static readonly Color DrawerTeak = new Color(0.078f, 0.059f, 0.043f, 1f);         // #140F0B
+    private static readonly Color BlencongGlow = new Color(0.169f, 0.122f, 0.086f, 1f);       // #2B1F16
+    private static readonly Color ControlSurface = new Color(0.094f, 0.071f, 0.047f, 0.90f);  // #18120CE6
+    private static readonly Color ControlSurfacePressed = new Color(0.169f, 0.122f, 0.086f, 0.98f);
+    private static readonly Color Ivory = new Color(0.969f, 0.937f, 0.886f, 1f);              // #F7EFE2
+    private static readonly Color BodyParchment = new Color(0.898f, 0.867f, 0.816f, 1f);      // #E5DDD0
+    private static readonly Color MutedParchment = new Color(0.780f, 0.722f, 0.639f, 1f);     // #C7B8A3
+    private static readonly Color Brass = new Color(0.898f, 0.663f, 0.231f, 1f);              // #E5A93B
+    private static readonly Color BrassHairline = new Color(0.620f, 0.471f, 0.220f, 1f);      // #9E7838
+    private static readonly Color QuietRule = new Color(0.196f, 0.153f, 0.106f, 1f);          // #32271B
+    private static readonly Color CloseHoverTint = new Color(0.478f, 0.141f, 0.118f, 1f);     // #7A241E
 
     private class CardEntry
     {
@@ -61,7 +67,7 @@ public class WayangCardGallery : MonoBehaviour
 
     private readonly List<CardEntry> cards = new List<CardEntry>();
     private readonly List<Button> selectorButtons = new List<Button>();
-    private readonly List<Image> selectorBgs = new List<Image>();
+    private readonly List<Image> selectorUnderlines = new List<Image>();
     private readonly List<TMP_Text> selectorLabels = new List<TMP_Text>();
 
     private bool isOpen;
@@ -78,12 +84,14 @@ public class WayangCardGallery : MonoBehaviour
     private MeshRenderer cardFrontRenderer;
     private MeshRenderer cardBackRenderer;
     private MeshRenderer cardBodyRenderer;
+    private MeshRenderer kelirBackdropRenderer;
+    private Material kelirBackdropMaterial;
     private Camera galleryCamera;
     private Light keyLight;
     private Light rimLight;
     private RenderTexture renderTexture;
 
-    // Orbit & zoom state (camera pivots around the center of the card, starting 45 deg top-down)
+    // Orbit & zoom state (camera pivots around the center of the card, starting straight ahead 45 deg top-down)
     private float targetYaw = 0f;
     private float targetPitch = 45f;
     private float currentYaw = 0f;
@@ -97,7 +105,16 @@ public class WayangCardGallery : MonoBehaviour
 
     // UI Elements
     private Canvas canvas;
+    private CanvasScaler canvasScaler;
     private GameObject rootPanel;
+    private RectTransform stageAreaRt;
+    private RectTransform drawerAreaRt;
+    private Image drawerBgImg;
+    private RectTransform drawerTopRuleRt;
+    private RectTransform drawerLeftRuleRt;
+    private GameObject emptyStateGo;
+    private TMP_Text emptyStateText;
+    private TMP_Text emptyCloseBtnText;
     private TMP_Text headerTitleText;
     private TMP_Text counterText;
     private TMP_Text langBtnText;
@@ -107,16 +124,25 @@ public class WayangCardGallery : MonoBehaviour
     private TMP_Text loadingBadgeText;
     private GameObject errorBadgeGo;
     private TMP_Text errorBadgeText;
+    private TMP_Text errorSubText;
     private TMP_Text retryBtnText;
+    private Image modeToggleBg;
+    private RawImage modeIconImg;
     private TMP_Text modeToggleText;
+    private Button soundBtn;
     private Image soundBtnBg;
+    private RawImage soundIconImg;
     private TMP_Text soundBtnText;
     private GameObject soundBtnGo;
     private AudioSource galleryAudioSource;
     private TMP_Text resetBtnText;
+    private GameObject dragHintScrimGo;
+    private CanvasGroup dragHintGroup;
     private TMP_Text dragHintText;
     private bool hasInteractedInViewport;
     private float dragHintAlpha = 1f;
+    private RectTransform charTitleRt;
+    private RectTransform descScrollRt;
     private TMP_Text charTitleText;
     private TMP_Text charDescText;
     private ScrollRect descScrollRect;
@@ -124,8 +150,11 @@ public class WayangCardGallery : MonoBehaviour
     private TMP_FontAsset defaultFontAsset;
 
     private static Texture2D galleryIconTex;
-    private Sprite roundedPanelSprite;
-    private Sprite roundedPillSprite;
+    private Sprite stagePillSprite;
+    private Sprite stageOutlineSprite;
+    private Sprite solidSquareSprite;
+    private int lastLayoutWidth = -1;
+    private int lastLayoutHeight = -1;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void AutoCreateOnSceneLoad()
@@ -195,7 +224,15 @@ public class WayangCardGallery : MonoBehaviour
 
         if (cards.Count == 0)
         {
-            Debug.LogWarning("[WayangCardGallery] No Wayang cards found in scene.");
+            isOpen = true;
+            stageRoot.SetActive(false);
+            galleryCamera.enabled = false;
+            rootPanel.SetActive(true);
+            if (stageAreaRt != null) stageAreaRt.gameObject.SetActive(false);
+            if (drawerAreaRt != null) drawerAreaRt.gameObject.SetActive(false);
+            if (emptyStateGo != null) emptyStateGo.SetActive(true);
+            ApplyResponsiveLayout(true);
+            RefreshLocalizedText();
             return;
         }
 
@@ -215,10 +252,14 @@ public class WayangCardGallery : MonoBehaviour
         isOpen = true;
         hasInteractedInViewport = false;
         dragHintAlpha = 1f;
+        if (emptyStateGo != null) emptyStateGo.SetActive(false);
+        if (stageAreaRt != null) stageAreaRt.gameObject.SetActive(true);
+        if (drawerAreaRt != null) drawerAreaRt.gameObject.SetActive(true);
         ResetCameraView(true);
         stageRoot.SetActive(true);
         galleryCamera.enabled = true;
         rootPanel.SetActive(true);
+        ApplyResponsiveLayout(true);
 
         RebuildSelectorStrip();
         SelectCard(targetIdx, playAudio: false);
@@ -408,7 +449,7 @@ public class WayangCardGallery : MonoBehaviour
         Vector3 pivotLocalPos = new Vector3(0f, 0.65f, 0f);
         Vector3 pivotWorldPos = stageRoot.transform.position + pivotLocalPos;
 
-        // Camera positioned to pivot around the middle of the card, starting 45 deg top-down
+        // Camera positioned to pivot around the middle of the card, starting straight ahead 45 deg top-down
         GameObject camGo = new GameObject("GalleryCamera");
         camGo.transform.SetParent(stageRoot.transform, false);
         camGo.transform.position = pivotWorldPos + Quaternion.Euler(45f, 0f, 0f) * new Vector3(0f, 0f, -6.0f);
@@ -416,21 +457,36 @@ public class WayangCardGallery : MonoBehaviour
 
         galleryCamera = camGo.AddComponent<Camera>();
         galleryCamera.clearFlags = CameraClearFlags.SolidColor;
-        galleryCamera.backgroundColor = new Color(0.075f, 0.052f, 0.042f, 1f);
+        galleryCamera.backgroundColor = OuterTeak;
         galleryCamera.fieldOfView = 35f;
         galleryCamera.nearClipPlane = 0.05f;
-        galleryCamera.farClipPlane = 25f;
+        galleryCamera.farClipPlane = 30f;
         galleryCamera.depth = -50f;
         galleryCamera.allowHDR = false;
 
-        // Studio Key + Warm Gold Rim lights (strictly disabled when gallery closes)
+        // Backlit blencong kelir screen backdrop sitting smoothly behind orbitPivot
+        GameObject kelirGo = GameObject.CreatePrimitive(PrimitiveType.Quad);
+        kelirGo.name = "KelirBlencongBackdrop";
+        kelirGo.transform.SetParent(stageRoot.transform, false);
+        kelirGo.transform.localScale = new Vector3(18f, 18f, 1f);
+        Destroy(kelirGo.GetComponent<Collider>());
+        kelirBackdropRenderer = kelirGo.GetComponent<MeshRenderer>();
+        Shader unlitShader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Texture") ?? Shader.Find("Standard");
+        kelirBackdropMaterial = new Material(unlitShader);
+        kelirBackdropMaterial.mainTexture = MakeKelirBackdropTexture(256);
+        kelirBackdropMaterial.color = Color.white;
+        kelirBackdropRenderer.sharedMaterial = kelirBackdropMaterial;
+        kelirBackdropRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        kelirBackdropRenderer.receiveShadows = false;
+
+        // Studio Key + Warm Gold Rim lights calibrated to preserve gold/leather detail without glare
         GameObject keyGo = new GameObject("GalleryKeyLight");
         keyGo.transform.SetParent(stageRoot.transform, false);
         keyGo.transform.localPosition = new Vector3(1.8f, 3.6f, -3.2f);
         keyLight = keyGo.AddComponent<Light>();
         keyLight.type = LightType.Point;
         keyLight.range = 18f;
-        keyLight.intensity = 18f;
+        keyLight.intensity = 6.5f;
         keyLight.color = new Color(1.0f, 0.96f, 0.90f, 1f);
         keyLight.shadows = LightShadows.None;
 
@@ -440,7 +496,7 @@ public class WayangCardGallery : MonoBehaviour
         rimLight = rimGo.AddComponent<Light>();
         rimLight.type = LightType.Point;
         rimLight.range = 16f;
-        rimLight.intensity = 15f;
+        rimLight.intensity = 5.5f;
         rimLight.color = new Color(1.0f, 0.78f, 0.36f, 1f);
         rimLight.shadows = LightShadows.None;
 
@@ -525,89 +581,137 @@ public class WayangCardGallery : MonoBehaviour
     {
         if (!isOpen) return;
 
-        EnsureRenderTextureMatchesViewport();
-        HandleMobilePinchZoom();
+        ApplyResponsiveLayout(false);
 
-        // Smooth view mode transition (flat Model+Card vs upright Card Only, always pivoted at card center)
-        float desiredCardTilt = cardOnlyMode ? -90f : 0f;
-        currentCardTiltX = Mathf.Lerp(currentCardTiltX, desiredCardTilt, Time.unscaledDeltaTime * 10f);
-        if (cardAssemblyPivot != null)
+        if (cards.Count > 0)
         {
-            cardAssemblyPivot.localRotation = Quaternion.Euler(currentCardTiltX, 0f, 0f);
-            cardAssemblyPivot.localPosition = Vector3.zero;
-        }
+            EnsureRenderTextureMatchesViewport();
+            HandleMobilePinchZoom();
 
-        // Inertia & gentle idle turntable after brief pause
-        if (!isDraggingViewport)
-        {
-            if (Mathf.Abs(angularVelYaw) > 0.25f)
+            // Smooth view mode transition (flat Model+Card vs upright Card Only, always pivoted at card center)
+            float desiredCardTilt = cardOnlyMode ? -90f : 0f;
+            currentCardTiltX = Mathf.Lerp(currentCardTiltX, desiredCardTilt, Time.unscaledDeltaTime * 10f);
+            if (cardAssemblyPivot != null)
             {
-                targetYaw += angularVelYaw * Time.unscaledDeltaTime;
-                angularVelYaw = Mathf.Lerp(angularVelYaw, 0f, Time.unscaledDeltaTime * 5.5f);
+                cardAssemblyPivot.localRotation = Quaternion.Euler(currentCardTiltX, 0f, 0f);
+                cardAssemblyPivot.localPosition = Vector3.zero;
             }
-            else
+
+            // Inertia & gentle idle turntable after brief pause
+            if (!isDraggingViewport)
             {
-                angularVelYaw = 0f;
-                idleSpinDelayTimer += Time.unscaledDeltaTime;
-                if (idleSpinDelayTimer > 1.4f && !cardOnlyMode)
+                if (Mathf.Abs(angularVelYaw) > 0.25f)
                 {
-                    targetYaw += 11f * Time.unscaledDeltaTime;
+                    targetYaw += angularVelYaw * Time.unscaledDeltaTime;
+                    angularVelYaw = Mathf.Lerp(angularVelYaw, 0f, Time.unscaledDeltaTime * 5.5f);
+                }
+                else
+                {
+                    angularVelYaw = 0f;
+                    idleSpinDelayTimer += Time.unscaledDeltaTime;
+                    if (idleSpinDelayTimer > 1.4f && !cardOnlyMode)
+                    {
+                        targetYaw += 11f * Time.unscaledDeltaTime;
+                    }
                 }
             }
+
+            currentYaw = Mathf.Lerp(currentYaw, targetYaw, Time.unscaledDeltaTime * 14f);
+            currentPitch = Mathf.Lerp(currentPitch, targetPitch, Time.unscaledDeltaTime * 14f);
+            currentZoom = Mathf.Lerp(currentZoom, targetZoom, Time.unscaledDeltaTime * 12f);
+
+            if (orbitPivot != null)
+            {
+                orbitPivot.localRotation = Quaternion.identity;
+            }
+
+            if (galleryCamera != null)
+            {
+                Vector3 pivotPos = orbitPivot != null
+                    ? orbitPivot.position
+                    : stageRoot.transform.position + new Vector3(0f, 0.65f, 0f);
+                float baseDist = cardOnlyMode ? 4.1f : 6.0f;
+                float dist = baseDist / Mathf.Clamp(currentZoom, 0.55f, 2.2f);
+                Vector3 camOffset = Quaternion.Euler(currentPitch, currentYaw, 0f) * new Vector3(0f, 0f, -dist);
+                galleryCamera.transform.position = pivotPos + camOffset;
+                galleryCamera.transform.LookAt(pivotPos);
+
+                if (kelirBackdropRenderer != null)
+                {
+                    Vector3 camDir = (pivotPos - galleryCamera.transform.position).normalized;
+                    kelirBackdropRenderer.transform.position = pivotPos + camDir * 7.5f;
+                    kelirBackdropRenderer.transform.rotation = galleryCamera.transform.rotation;
+                    if (kelirBackdropMaterial != null)
+                    {
+                        kelirBackdropMaterial.color = cardOnlyMode
+                            ? new Color(0.84f, 0.80f, 0.76f, 1f)
+                            : Color.white;
+                    }
+                }
+            }
+
+            // Fade drag hint after first viewport interaction
+            if (dragHintGroup != null)
+            {
+                float targetHintA = hasInteractedInViewport ? 0f : 1f;
+                dragHintAlpha = Mathf.MoveTowards(dragHintAlpha, targetHintA, Time.unscaledDeltaTime * 2.2f);
+                dragHintGroup.alpha = dragHintAlpha;
+                if (dragHintScrimGo != null && dragHintAlpha <= 0.01f && hasInteractedInViewport)
+                {
+                    dragHintScrimGo.SetActive(false);
+                }
+                else if (dragHintScrimGo != null && !hasInteractedInViewport && !dragHintScrimGo.activeSelf)
+                {
+                    dragHintScrimGo.SetActive(true);
+                }
+            }
+
+            // Reflect active voice playback on Sound button (brass accent reserved for active state)
+            if (soundBtnBg != null && soundBtnText != null)
+            {
+                bool playing = galleryAudioSource != null && galleryAudioSource.isPlaying;
+                bool hasAudio = currentIndex >= 0 && currentIndex < cards.Count &&
+                    (cards[currentIndex].audioClip != null || ARAudioManager.Instance != null);
+                if (soundBtn != null) soundBtn.interactable = hasAudio;
+                soundBtnBg.color = playing ? Brass : ControlSurface;
+                Color inkColor = playing ? DrawerTeak : (hasAudio ? Ivory : MutedParchment);
+                soundBtnText.color = inkColor;
+                if (soundIconImg != null) soundIconImg.color = playing ? DrawerTeak : (hasAudio ? Brass : MutedParchment);
+
+                int lang = LanguageSwitcher.GlobalLanguageIndex;
+                if (playing)
+                    soundBtnText.text = lang == 1 ? "Stop" : (lang == 2 ? "Mandheg" : "Henti");
+                else
+                    soundBtnText.text = lang == 1 ? "Sound" : (lang == 2 ? "Swara" : "Suara");
+            }
         }
 
-        currentYaw = Mathf.Lerp(currentYaw, targetYaw, Time.unscaledDeltaTime * 14f);
-        currentPitch = Mathf.Lerp(currentPitch, targetPitch, Time.unscaledDeltaTime * 14f);
-        currentZoom = Mathf.Lerp(currentZoom, targetZoom, Time.unscaledDeltaTime * 12f);
+        HandleKeyboardShortcuts();
+    }
 
-        if (orbitPivot != null)
-        {
-            orbitPivot.localRotation = Quaternion.identity;
-        }
-
-        if (galleryCamera != null)
-        {
-            Vector3 pivotPos = orbitPivot != null
-                ? orbitPivot.position
-                : stageRoot.transform.position + new Vector3(0f, 0.65f, 0f);
-            float baseDist = cardOnlyMode ? 4.1f : 6.0f;
-            float dist = baseDist / Mathf.Clamp(currentZoom, 0.55f, 2.2f);
-            Vector3 camOffset = Quaternion.Euler(currentPitch, currentYaw, 0f) * new Vector3(0f, 0f, -dist);
-            galleryCamera.transform.position = pivotPos + camOffset;
-            galleryCamera.transform.LookAt(pivotPos);
-        }
-
-        // Fade drag hint after first viewport interaction
-        if (dragHintText != null)
-        {
-            float targetHintA = hasInteractedInViewport ? 0f : 0.84f;
-            dragHintAlpha = Mathf.MoveTowards(dragHintAlpha, targetHintA, Time.unscaledDeltaTime * 2.2f);
-            Color c = dragHintText.color;
-            c.a = dragHintAlpha;
-            dragHintText.color = c;
-        }
-
-        // Reflect active voice playback on Sound button
-        if (soundBtnBg != null && soundBtnText != null)
-        {
-            bool playing = galleryAudioSource != null && galleryAudioSource.isPlaying;
-            soundBtnBg.color = playing ? PillActiveColor : PillIdleColor;
-            int lang = LanguageSwitcher.GlobalLanguageIndex;
-            if (playing)
-                soundBtnText.text = lang == 1 ? "Stop" : (lang == 2 ? "Mandheg" : "Henti");
-            else
-                soundBtnText.text = lang == 1 ? "Sound" : (lang == 2 ? "Swara" : "Suara");
-        }
-
+    private void HandleKeyboardShortcuts()
+    {
 #if ENABLE_INPUT_SYSTEM
-        if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
+        Keyboard kb = Keyboard.current;
+        if (kb == null) return;
+        if (kb.escapeKey.wasPressedThisFrame) Close();
+        else if (cards.Count > 0)
         {
-            Close();
+            if (kb.leftArrowKey.wasPressedThisFrame) SelectCard(currentIndex - 1, playAudio: true);
+            else if (kb.rightArrowKey.wasPressedThisFrame) SelectCard(currentIndex + 1, playAudio: true);
+            else if (kb.rKey.wasPressedThisFrame) ResetCameraView();
+            else if (kb.mKey.wasPressedThisFrame) ToggleViewMode();
+            else if (kb.spaceKey.wasPressedThisFrame) PlayCurrentCharacterSound();
         }
 #elif ENABLE_LEGACY_INPUT_MANAGER
-        if (Input.GetKeyDown(KeyCode.Escape))
+        if (Input.GetKeyDown(KeyCode.Escape)) Close();
+        else if (cards.Count > 0)
         {
-            Close();
+            if (Input.GetKeyDown(KeyCode.LeftArrow)) SelectCard(currentIndex - 1, playAudio: true);
+            else if (Input.GetKeyDown(KeyCode.RightArrow)) SelectCard(currentIndex + 1, playAudio: true);
+            else if (Input.GetKeyDown(KeyCode.R)) ResetCameraView();
+            else if (Input.GetKeyDown(KeyCode.M)) ToggleViewMode();
+            else if (Input.GetKeyDown(KeyCode.Space)) PlayCurrentCharacterSound();
         }
 #endif
     }
@@ -726,7 +830,11 @@ public class WayangCardGallery : MonoBehaviour
             cardBackRenderer.sharedMaterial = entry.backMaterial;
         }
 
-        // Hide all cached models cleanly except target if ready
+        // Hide all cached models cleanly except target if ready, and gate modelMount on cardOnlyMode
+        if (modelMount != null)
+        {
+            modelMount.gameObject.SetActive(!cardOnlyMode);
+        }
         foreach (CardEntry other in cards)
         {
             if (other.cachedModelInstance != null)
@@ -910,6 +1018,10 @@ public class WayangCardGallery : MonoBehaviour
     {
         if (ARAudioManager.Instance != null) ARAudioManager.Instance.PlayButtonClick();
         cardOnlyMode = !cardOnlyMode;
+        if (modelMount != null)
+        {
+            modelMount.gameObject.SetActive(!cardOnlyMode);
+        }
         if (currentIndex >= 0 && currentIndex < cards.Count)
         {
             CardEntry entry = cards[currentIndex];
@@ -978,9 +1090,15 @@ public class WayangCardGallery : MonoBehaviour
         if (modeToggleText != null)
         {
             if (cardOnlyMode)
-                modeToggleText.text = lang == 1 ? "Show 3D + Card" : (lang == 2 ? "Tampil 3D + Kertu" : "Tampil 3D + Kartu");
+                modeToggleText.text = lang == 1 ? "3D + Card" : (lang == 2 ? "3D + Kertu" : "3D + Kartu");
             else
                 modeToggleText.text = lang == 1 ? "Card Only" : (lang == 2 ? "Kertu Wae" : "Kartu Saja");
+        }
+        if (modeToggleBg != null)
+        {
+            modeToggleBg.color = cardOnlyMode ? Brass : ControlSurface;
+            if (modeToggleText != null) modeToggleText.color = cardOnlyMode ? DrawerTeak : Ivory;
+            if (modeIconImg != null) modeIconImg.color = cardOnlyMode ? DrawerTeak : Brass;
         }
         if (soundBtnText != null)
         {
@@ -998,6 +1116,12 @@ public class WayangCardGallery : MonoBehaviour
         {
             errorBadgeText.text = lang == 1 ? "Unable to load 3D model" : (lang == 2 ? "Modhèl 3D ora bisa dimuat" : "Model 3D gagal dimuat");
         }
+        if (errorSubText != null)
+        {
+            errorSubText.text = lang == 1
+                ? "Check connection and reload this Wayang."
+                : (lang == 2 ? "Priksa sambungan lan coba maneh." : "Periksa koneksi lalu coba muat ulang.");
+        }
         if (retryBtnText != null)
         {
             retryBtnText.text = lang == 1 ? "Retry" : (lang == 2 ? "Coba Maneh" : "Coba Lagi");
@@ -1006,7 +1130,17 @@ public class WayangCardGallery : MonoBehaviour
         {
             dragHintText.text = lang == 1
                 ? "Drag to spin 360° • Scroll/Pinch to zoom"
-                : (lang == 2 ? "Geser kanggo muter 360° • Cubit kanggo zoom" : "Geser untuk putar 360° • Cubit/Gulir untuk zoom");
+                : (lang == 2 ? "Geser kanggo muter 360° • Cubit kanggo zoom" : "Geser untuk putar 360° • Cubit/Gulir zoom");
+        }
+        if (emptyStateText != null)
+        {
+            emptyStateText.text = lang == 1
+                ? "No Wayang cards found in this scene yet."
+                : (lang == 2 ? "Durung ana kertu Wayang ing scene iki." : "Belum ada kartu Wayang yang siap ditampilkan.");
+        }
+        if (emptyCloseBtnText != null)
+        {
+            emptyCloseBtnText.text = lang == 1 ? "Close Gallery" : "Tutup Galeri";
         }
 
         if (currentIndex < 0 || currentIndex >= cards.Count) return;
@@ -1014,7 +1148,9 @@ public class WayangCardGallery : MonoBehaviour
 
         if (soundBtnGo != null)
         {
-            soundBtnGo.SetActive(ARAudioManager.Instance != null);
+            bool hasAudio = entry.audioClip != null || ARAudioManager.Instance != null;
+            soundBtnGo.SetActive(true);
+            if (soundBtn != null) soundBtn.interactable = hasAudio;
         }
 
         ResolveLocalizedCardCopy(entry, lang, out string title, out string desc, out TMP_FontAsset targetFont);
@@ -1030,9 +1166,9 @@ public class WayangCardGallery : MonoBehaviour
             if (targetFont != null) charDescText.font = targetFont;
             else if (defaultFontAsset != null) charDescText.font = defaultFontAsset;
             charDescText.extraPadding = lang == 2;
-            charDescText.lineSpacing = lang == 2 ? 14f : 4f;
+            charDescText.lineSpacing = lang == 2 ? 14f : 8f;
             charDescText.text = string.IsNullOrEmpty(desc)
-                ? $"{entry.characterName} — Kartu Wayang 3D Interaktif."
+                ? $"{entry.characterName}: Kartu Wayang 3D Interaktif."
                 : desc;
         }
         if (descScrollRect != null)
@@ -1088,7 +1224,7 @@ public class WayangCardGallery : MonoBehaviour
             if (selectorButtons[i] != null) Destroy(selectorButtons[i].gameObject);
         }
         selectorButtons.Clear();
-        selectorBgs.Clear();
+        selectorUnderlines.Clear();
         selectorLabels.Clear();
 
         if (selectorStripContent == null) return;
@@ -1096,29 +1232,52 @@ public class WayangCardGallery : MonoBehaviour
         for (int i = 0; i < cards.Count; i++)
         {
             int idx = i;
-            GameObject pill = CreateRoundedPill($"CardChip_{cards[i].characterName}", selectorStripContent,
+            GameObject tabGo = CreateRect($"CardTab_{cards[i].characterName}", selectorStripContent,
                 new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0.5f, 0.5f),
-                Vector2.zero, new Vector2(168f, 64f), () => SelectCard(idx, playAudio: true), out Image bg);
+                Vector2.zero, new Vector2(150f, 64f));
 
-            LayoutElement le = pill.AddComponent<LayoutElement>();
-            le.minWidth = 152f;
-            le.preferredWidth = Mathf.Clamp(cards[i].characterName.Length * 18f + 54f, 138f, 220f);
-            le.minHeight = 62f;
+            Image hitBg = tabGo.AddComponent<Image>();
+            hitBg.color = new Color(1f, 1f, 1f, 0.001f);
+            Button tabBtn = tabGo.AddComponent<Button>();
+            tabBtn.targetGraphic = hitBg;
+            ApplyButtonFeedback(tabBtn, new Color(1f, 1f, 1f, 0.001f), new Color(1f, 0.90f, 0.70f, 0.08f), new Color(0.898f, 0.663f, 0.231f, 0.16f));
+            tabBtn.onClick.AddListener(() => SelectCard(idx, playAudio: true));
 
-            TMP_Text lbl = CreateTMP("Label", pill.transform, cards[i].characterName, 25f, FontStyles.Bold, Ivory);
-            selectorButtons.Add(pill.GetComponent<Button>());
-            selectorBgs.Add(bg);
+            LayoutElement le = tabGo.AddComponent<LayoutElement>();
+            le.minWidth = 68f;
+            le.preferredWidth = Mathf.Clamp(cards[i].characterName.Length * 13f + 22f, 72f, 152f);
+            le.minHeight = 64f;
+
+            TMP_Text lbl = CreateTMP("Label", tabGo.transform, cards[i].characterName, 23f, FontStyles.Normal, MutedParchment);
+            RectTransform lblRt = lbl.GetComponent<RectTransform>();
+            lblRt.offsetMin = new Vector2(6f, 6f);
+            lblRt.offsetMax = new Vector2(-6f, 0f);
+
+            GameObject ulGo = CreateRect("Underline", tabGo.transform,
+                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f),
+                Vector2.zero, new Vector2(-12f, 4f));
+            Image ulImg = ulGo.AddComponent<Image>();
+            ulImg.color = Brass;
+            ulImg.raycastTarget = false;
+            ulImg.enabled = false;
+
+            selectorButtons.Add(tabBtn);
+            selectorUnderlines.Add(ulImg);
             selectorLabels.Add(lbl);
         }
     }
 
     private void RefreshSelectorHighlights()
     {
-        for (int i = 0; i < selectorBgs.Count; i++)
+        for (int i = 0; i < selectorLabels.Count; i++)
         {
             bool active = i == currentIndex;
-            if (selectorBgs[i] != null) selectorBgs[i].color = active ? PillActiveColor : PillIdleColor;
-            if (selectorLabels[i] != null) selectorLabels[i].color = active ? Color.white : Ivory;
+            if (selectorUnderlines[i] != null) selectorUnderlines[i].enabled = active;
+            if (selectorLabels[i] != null)
+            {
+                selectorLabels[i].color = active ? Ivory : MutedParchment;
+                selectorLabels[i].fontStyle = active ? FontStyles.Bold : FontStyles.Normal;
+            }
         }
 
         if (selectorScrollRect != null && cards.Count > 1)
@@ -1135,8 +1294,9 @@ public class WayangCardGallery : MonoBehaviour
         if (canvas != null) return;
 
         defaultFontAsset = TMP_Settings.defaultFontAsset;
-        roundedPanelSprite = MakeRoundedSprite(64, 22, new Color(1f, 1f, 1f, 1f), Gold, 2);
-        roundedPillSprite = MakeRoundedSprite(48, 22, new Color(1f, 1f, 1f, 1f), new Color(0.92f, 0.74f, 0.34f, 0.85f), 2);
+        stagePillSprite = MakeRoundedSprite(48, 16, Color.white, Color.white, 0);
+        stageOutlineSprite = MakeRoundedOutlineSprite(48, 16, 2);
+        solidSquareSprite = MakeSolidSprite();
 
         GameObject canvasGo = new GameObject("WayangGalleryCanvas");
         canvasGo.transform.SetParent(transform, false);
@@ -1144,187 +1304,272 @@ public class WayangCardGallery : MonoBehaviour
         canvas.renderMode = RenderMode.ScreenSpaceOverlay;
         canvas.sortingOrder = 260;
 
-        CanvasScaler scaler = canvasGo.AddComponent<CanvasScaler>();
-        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-        scaler.referenceResolution = new Vector2(1080f, 1920f);
-        scaler.matchWidthOrHeight = 0.5f;
+        canvasScaler = canvasGo.AddComponent<CanvasScaler>();
+        canvasScaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        canvasScaler.referenceResolution = new Vector2(1080f, 1920f);
+        canvasScaler.matchWidthOrHeight = 0.5f;
         canvasGo.AddComponent<GraphicRaycaster>();
 
+        // Full-bleed dark teak ground covering even behind rounded screen cutouts
         rootPanel = CreateRect("GalleryRoot", canvasGo.transform, Vector2.zero, Vector2.one,
             new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
-        GameObject scrimGo = CreateRect("GalleryScrim", rootPanel.transform, Vector2.zero, Vector2.one,
-            new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
-        Image scrim = scrimGo.AddComponent<Image>();
-        scrim.color = new Color(0.03f, 0.02f, 0.018f, 0.88f);
-        Button scrimBtn = scrimGo.AddComponent<Button>();
-        scrimBtn.transition = Selectable.Transition.None;
-        scrimBtn.onClick.AddListener(Close);
+        Image rootBg = rootPanel.AddComponent<Image>();
+        rootBg.color = OuterTeak;
+        rootBg.raycastTarget = true;
 
-        // Main Modal Card (constrained to Screen.safeArea while scrim stays edge-to-edge)
         Transform safeArea = SafeAreaFitter.CreateSafeAreaContainer(rootPanel.transform);
-        GameObject modal = CreateRoundedPill("GalleryModal", safeArea,
-            new Vector2(0.045f, 0.045f), new Vector2(0.955f, 0.955f),
-            new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero, null, out Image modalBg);
-        modalBg.sprite = roundedPanelSprite;
-        modalBg.type = Image.Type.Sliced;
-        modalBg.color = DarkTeak;
-        modalBg.raycastTarget = true;
 
-        // Top Header (96px tall)
-        GameObject header = CreateRect("Header", modal.transform,
-            new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f),
-            new Vector2(0f, -16f), new Vector2(-48f, 92f));
+        // Empty State panel (R-27: clear cause & close trigger when no cards discovered)
+        emptyStateGo = CreateRect("EmptyStatePanel", safeArea, Vector2.zero, Vector2.one,
+            new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+        emptyStateText = CreateTMP("EmptyStateText", emptyStateGo.transform,
+            "Belum ada kartu Wayang yang siap ditampilkan.", 30f, FontStyles.Normal, Ivory);
+        RectTransform estRt = emptyStateText.GetComponent<RectTransform>();
+        estRt.anchorMin = new Vector2(0.12f, 0.45f);
+        estRt.anchorMax = new Vector2(0.88f, 0.65f);
+        GameObject emptyCloseGo = CreateStageControl("EmptyCloseBtn", emptyStateGo.transform,
+            new Vector2(0.5f, 0.36f), new Vector2(0.5f, 0.36f), new Vector2(0.5f, 0.5f),
+            Vector2.zero, new Vector2(260f, 72f), Brass, Brass, Close, out _, out _);
+        emptyCloseBtnText = CreateTMP("EmptyCloseTxt", emptyCloseGo.transform, "Tutup Galeri", 26f, FontStyles.Bold, DrawerTeak);
+        emptyStateGo.SetActive(false);
 
-        headerTitleText = CreateTMP("HeaderTitle", header.transform, "Galeri Kartu 3D", 36f, FontStyles.Bold, Gold);
-        headerTitleText.alignment = TextAlignmentOptions.MidlineLeft;
-        RectTransform htRt = headerTitleText.GetComponent<RectTransform>();
-        htRt.anchorMin = new Vector2(0f, 0f);
-        htRt.anchorMax = new Vector2(0.50f, 1f);
-        htRt.offsetMin = new Vector2(12f, 0f);
-        htRt.offsetMax = Vector2.zero;
+        // 1. Kelir Stage Region (upper ~61% portrait, left ~58% landscape)
+        GameObject stageAreaGo = CreateRect("KelirStageArea", safeArea,
+            new Vector2(0f, 0.39f), Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+        stageAreaRt = stageAreaGo.GetComponent<RectTransform>();
 
-        counterText = CreateTMP("Counter", header.transform, "1 / 7", 26f, FontStyles.Bold, SoftGold);
-        counterText.alignment = TextAlignmentOptions.MidlineRight;
-        RectTransform ctRt = counterText.GetComponent<RectTransform>();
-        ctRt.anchorMin = new Vector2(0.51f, 0f);
-        ctRt.anchorMax = new Vector2(0.70f, 1f);
-        ctRt.offsetMin = Vector2.zero;
-        ctRt.offsetMax = new Vector2(-12f, 0f);
-
-        GameObject langBtn = CreateRoundedPill("LangBtn", header.transform,
-            new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f),
-            new Vector2(-108f, 0f), new Vector2(108f, 84f), () =>
-            {
-                if (ARAudioManager.Instance != null) ARAudioManager.Instance.PlayButtonClick();
-                LanguageSwitcher.SetGlobalLanguage((LanguageSwitcher.GlobalLanguageIndex + 1) % 3);
-            }, out Image langBg);
-        langBg.color = PillIdleColor;
-        langBtnText = CreateTMP("LangTxt", langBtn.transform, "ID", 28f, FontStyles.Bold, SoftGold);
-
-        GameObject closeBtn = CreateRoundedPill("CloseBtn", header.transform,
-            new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f),
-            Vector2.zero, new Vector2(96f, 84f), () =>
-            {
-                if (ARAudioManager.Instance != null) ARAudioManager.Instance.PlayButtonClick();
-                Close();
-            }, out Image closeBg);
-        closeBg.color = new Color(0.55f, 0.14f, 0.12f, 0.96f);
-        CreateTMP("CloseTxt", closeBtn.transform, "\u00D7", 42f, FontStyles.Bold, Color.white);
-
-        // 3D Viewport Area (Top 118px down to 42% from bottom)
-        GameObject vpFrame = CreateRoundedPill("ViewportFrame", modal.transform,
-            new Vector2(0f, 0.42f), new Vector2(1f, 1f), new Vector2(0.5f, 0.5f),
-            Vector2.zero, Vector2.zero, null, out Image vpFrameBg);
-        vpFrameBg.sprite = roundedPanelSprite;
-        vpFrameBg.type = Image.Type.Sliced;
-        vpFrameBg.color = new Color(0.08f, 0.055f, 0.045f, 1f);
-        RectTransform vpFrameRt = vpFrame.GetComponent<RectTransform>();
-        vpFrameRt.offsetMin = new Vector2(26f, 10f);
-        vpFrameRt.offsetMax = new Vector2(-26f, -118f);
-
-        GameObject vpRawGo = CreateRect("Viewport3D", vpFrame.transform, Vector2.zero, Vector2.one,
+        GameObject vpRawGo = CreateRect("Viewport3D", stageAreaRt, Vector2.zero, Vector2.one,
             new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
         viewportRect = vpRawGo.GetComponent<RectTransform>();
-        viewportRect.offsetMin = new Vector2(6f, 6f);
-        viewportRect.offsetMax = new Vector2(-6f, -6f);
         viewportImage = vpRawGo.AddComponent<RawImage>();
         viewportImage.color = Color.white;
         GalleryViewportInput vpInput = vpRawGo.AddComponent<GalleryViewportInput>();
         vpInput.owner = this;
 
-        // Viewport top-left Mode Toggle button
-        GameObject modeGo = CreateRoundedPill("ModeToggle", vpFrame.transform,
+        // Top-left Title Pill ("Galeri Kartu 3D")
+        GameObject titlePill = CreateStageControl("TitlePill", stageAreaRt,
             new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
-            new Vector2(16f, -16f), new Vector2(252f, 76f), ToggleViewMode, out Image modeBg);
-        modeBg.color = new Color(0.14f, 0.09f, 0.07f, 0.88f);
-        modeToggleText = CreateTMP("ModeTxt", modeGo.transform, "Kartu Saja", 24f, FontStyles.Bold, SoftGold);
+            new Vector2(28f, -24f), new Vector2(320f, 64f), ControlSurface, BrassHairline, null, out _, out _);
+        headerTitleText = CreateTMP("HeaderTitle", titlePill.transform, "Galeri Kartu 3D", 28f, FontStyles.Bold, Ivory);
+        RectTransform htRt = headerTitleText.GetComponent<RectTransform>();
+        htRt.offsetMin = new Vector2(20f, 4f);
+        htRt.offsetMax = new Vector2(-20f, -4f);
 
-        // Viewport top-right Sound + Reset buttons
-        soundBtnGo = CreateRoundedPill("SoundBtn", vpFrame.transform,
+        // Top-right Unified Utility Capsule ("1 / 6" | Language | Close)
+        GameObject rightCluster = CreateStageControl("TopRightCluster", stageAreaRt,
             new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
-            new Vector2(-158f, -16f), new Vector2(148f, 76f), PlayCurrentCharacterSound, out soundBtnBg);
-        soundBtnBg.color = PillIdleColor;
-        soundBtnText = CreateTMP("SoundTxt", soundBtnGo.transform, "Suara", 24f, FontStyles.Bold, Color.white);
+            new Vector2(-28f, -24f), new Vector2(284f, 64f), ControlSurface, BrassHairline, null, out _, out _);
 
-        GameObject resetGo = CreateRoundedPill("ResetBtn", vpFrame.transform,
-            new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
-            new Vector2(-16f, -16f), new Vector2(128f, 76f), () =>
+        counterText = CreateTMP("Counter", rightCluster.transform, "1 / 6", 24f, FontStyles.Bold, MutedParchment);
+        counterText.alignment = TextAlignmentOptions.Center;
+        RectTransform ctRt = counterText.GetComponent<RectTransform>();
+        ctRt.anchorMin = new Vector2(0f, 0f);
+        ctRt.anchorMax = new Vector2(0.38f, 1f);
+        ctRt.offsetMin = new Vector2(10f, 2f);
+        ctRt.offsetMax = Vector2.zero;
+
+        GameObject langBtnGo = CreateStageControl("LangBtn", rightCluster.transform,
+            new Vector2(0.40f, 0.5f), new Vector2(0.40f, 0.5f), new Vector2(0f, 0.5f),
+            Vector2.zero, new Vector2(78f, 46f), BlencongGlow, BrassHairline, () =>
+            {
+                if (ARAudioManager.Instance != null) ARAudioManager.Instance.PlayButtonClick();
+                LanguageSwitcher.SetGlobalLanguage((LanguageSwitcher.GlobalLanguageIndex + 1) % 3);
+            }, out _, out _);
+        langBtnText = CreateTMP("LangTxt", langBtnGo.transform, "ID", 22f, FontStyles.Bold, Ivory);
+
+        GameObject closeBtnGo = CreateStageControl("CloseBtn", rightCluster.transform,
+            new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f),
+            new Vector2(-10f, 0f), new Vector2(68f, 48f), Color.white, Color.clear, () =>
+            {
+                if (ARAudioManager.Instance != null) ARAudioManager.Instance.PlayButtonClick();
+                Close();
+            }, out Image closeBg, out Button closeBtn);
+        ApplyButtonFeedback(closeBtn, new Color(0.14f, 0.10f, 0.07f, 0.01f), CloseHoverTint, CloseHoverTint);
+        GameObject closeIconGo = CreateRect("CloseIcon", closeBtnGo.transform,
+            new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+            Vector2.zero, new Vector2(24f, 24f));
+        RawImage closeIcon = closeIconGo.AddComponent<RawImage>();
+        closeIcon.texture = MakeCloseIconTexture(48);
+        closeIcon.color = Ivory;
+        closeIcon.raycastTarget = false;
+
+        // Stage bottom row compact actions (Mode Toggle + Sound on left, Reset on right)
+        GameObject modeGo = CreateStageControl("ModeToggle", stageAreaRt,
+            new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f),
+            new Vector2(24f, 24f), new Vector2(214f, 56f), ControlSurface, BrassHairline, ToggleViewMode,
+            out modeToggleBg, out Button modeBtn);
+        ApplyButtonFeedback(modeBtn, ControlSurface, ControlSurfacePressed, ControlSurfacePressed);
+
+        GameObject modeIconGo = CreateRect("ModeIcon", modeGo.transform,
+            new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
+            new Vector2(16f, 0f), new Vector2(26f, 26f));
+        modeIconImg = modeIconGo.AddComponent<RawImage>();
+        modeIconImg.texture = MakeCardIconTexture(48);
+        modeIconImg.color = Brass;
+        modeIconImg.raycastTarget = false;
+
+        modeToggleText = CreateTMP("ModeTxt", modeGo.transform, "Kartu Saja", 21f, FontStyles.Bold, Ivory);
+        modeToggleText.alignment = TextAlignmentOptions.MidlineLeft;
+        RectTransform mtRt = modeToggleText.GetComponent<RectTransform>();
+        mtRt.offsetMin = new Vector2(52f, 4f);
+        mtRt.offsetMax = new Vector2(-12f, -4f);
+
+        soundBtnGo = CreateStageControl("SoundBtn", stageAreaRt,
+            new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f),
+            new Vector2(250f, 24f), new Vector2(166f, 56f), ControlSurface, BrassHairline, PlayCurrentCharacterSound,
+            out soundBtnBg, out soundBtn);
+        ApplyButtonFeedback(soundBtn, ControlSurface, ControlSurfacePressed, ControlSurfacePressed);
+
+        GameObject soundIconGo = CreateRect("SoundIcon", soundBtnGo.transform,
+            new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
+            new Vector2(16f, 0f), new Vector2(26f, 26f));
+        soundIconImg = soundIconGo.AddComponent<RawImage>();
+        soundIconImg.texture = MakeSpeakerIconTexture(48);
+        soundIconImg.color = Brass;
+        soundIconImg.raycastTarget = false;
+
+        soundBtnText = CreateTMP("SoundTxt", soundBtnGo.transform, "Suara", 21f, FontStyles.Bold, Ivory);
+        soundBtnText.alignment = TextAlignmentOptions.MidlineLeft;
+        RectTransform stRt = soundBtnText.GetComponent<RectTransform>();
+        stRt.offsetMin = new Vector2(52f, 4f);
+        stRt.offsetMax = new Vector2(-12f, -4f);
+
+        // Stage bottom-right camera reset trigger
+        GameObject resetGo = CreateStageControl("ResetBtn", stageAreaRt,
+            new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f),
+            new Vector2(-24f, 24f), new Vector2(156f, 56f), ControlSurface, BrassHairline, () =>
             {
                 if (ARAudioManager.Instance != null) ARAudioManager.Instance.PlayButtonClick();
                 ResetCameraView();
-            }, out Image rstBg);
-        rstBg.color = PillIdleColor;
-        resetBtnText = CreateTMP("ResetTxt", resetGo.transform, "Reset", 24f, FontStyles.Bold, Ivory);
+            }, out _, out Button resetBtn);
+        ApplyButtonFeedback(resetBtn, ControlSurface, ControlSurfacePressed, ControlSurfacePressed);
+
+        resetBtnText = CreateTMP("ResetTxt", resetGo.transform, "Reset", 21f, FontStyles.Bold, Ivory);
+        resetBtnText.alignment = TextAlignmentOptions.MidlineLeft;
+        RectTransform rtRt = resetBtnText.GetComponent<RectTransform>();
+        rtRt.offsetMin = new Vector2(18f, 4f);
+        rtRt.offsetMax = new Vector2(-46f, -4f);
+
+        GameObject resetIconGo = CreateRect("ResetIcon", resetGo.transform,
+            new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f),
+            new Vector2(-16f, 0f), new Vector2(24f, 24f));
+        RawImage resetIconImg = resetIconGo.AddComponent<RawImage>();
+        resetIconImg.texture = MakeResetIconTexture(48);
+        resetIconImg.color = Brass;
+        resetIconImg.raycastTarget = false;
+
+        // First-interaction drag hint over dark scrim cleanly above bottom controls
+        dragHintScrimGo = CreateStageControl("DragHintScrim", stageAreaRt,
+            new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+            new Vector2(0f, 96f), new Vector2(456f, 42f), new Color(0.071f, 0.051f, 0.035f, 0.88f), Color.clear,
+            null, out Image dhBg, out _);
+        dhBg.raycastTarget = false;
+        dragHintGroup = dragHintScrimGo.AddComponent<CanvasGroup>();
+        dragHintText = CreateTMP("DragHint", dragHintScrimGo.transform,
+            "Geser untuk putar 360° • Cubit/Gulir zoom", 19f, FontStyles.Normal, Ivory);
+        RectTransform dhRt = dragHintText.GetComponent<RectTransform>();
+        dhRt.offsetMin = new Vector2(16f, 4f);
+        dhRt.offsetMax = new Vector2(-16f, -4f);
 
         // Loading indicator inside viewport
-        loadingBadgeGo = CreateRoundedPill("LoadingBadge", vpFrame.transform,
+        loadingBadgeGo = CreateStageControl("LoadingBadge", stageAreaRt,
             new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-            Vector2.zero, new Vector2(360f, 76f), null, out Image loadBg);
-        loadBg.color = new Color(0.09f, 0.06f, 0.04f, 0.92f);
+            Vector2.zero, new Vector2(340f, 68f), new Color(0.078f, 0.059f, 0.043f, 0.94f), Brass,
+            null, out Image loadBg, out _);
         loadBg.raycastTarget = false;
-        loadingBadgeText = CreateTMP("LoadTxt", loadingBadgeGo.transform, "Memuat Model 3D...", 26f, FontStyles.Bold, Gold);
+        loadingBadgeText = CreateTMP("LoadTxt", loadingBadgeGo.transform, "Memuat Model 3D...", 24f, FontStyles.Bold, Brass);
         loadingBadgeGo.SetActive(false);
 
-        // Offline / Failed load state with Retry button inside viewport
-        errorBadgeGo = CreateRoundedPill("ErrorBadge", vpFrame.transform,
+        // Offline / Failed load state with explicit cause + Retry CTA inside viewport
+        errorBadgeGo = CreateStageControl("ErrorBadge", stageAreaRt,
             new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-            Vector2.zero, new Vector2(440f, 180f), null, out Image errBg);
-        errBg.color = new Color(0.11f, 0.07f, 0.05f, 0.96f);
+            Vector2.zero, new Vector2(460f, 224f), new Color(0.078f, 0.059f, 0.043f, 0.97f), Brass,
+            null, out Image errBg, out _);
         errBg.raycastTarget = true;
         errorBadgeText = CreateTMP("ErrTxt", errorBadgeGo.transform, "Model 3D gagal dimuat", 26f, FontStyles.Bold, Ivory);
         RectTransform errTxtRt = errorBadgeText.GetComponent<RectTransform>();
-        errTxtRt.anchorMin = new Vector2(0f, 0.48f);
-        errTxtRt.anchorMax = new Vector2(1f, 0.94f);
-        errTxtRt.offsetMin = new Vector2(20f, 0f);
-        errTxtRt.offsetMax = new Vector2(-20f, 0f);
+        errTxtRt.anchorMin = new Vector2(0f, 0.62f);
+        errTxtRt.anchorMax = new Vector2(1f, 0.92f);
+        errTxtRt.offsetMin = new Vector2(24f, 0f);
+        errTxtRt.offsetMax = new Vector2(-24f, 0f);
 
-        GameObject retryGo = CreateRoundedPill("RetryBtn", errorBadgeGo.transform,
+        errorSubText = CreateTMP("ErrSubTxt", errorBadgeGo.transform, "Periksa koneksi lalu coba muat ulang.", 20f, FontStyles.Normal, MutedParchment);
+        RectTransform errSubRt = errorSubText.GetComponent<RectTransform>();
+        errSubRt.anchorMin = new Vector2(0f, 0.42f);
+        errSubRt.anchorMax = new Vector2(1f, 0.64f);
+        errSubRt.offsetMin = new Vector2(24f, 0f);
+        errSubRt.offsetMax = new Vector2(-24f, 0f);
+
+        GameObject retryGo = CreateStageControl("RetryBtn", errorBadgeGo.transform,
             new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-            new Vector2(0f, 18f), new Vector2(220f, 72f), () =>
+            new Vector2(0f, 20f), new Vector2(220f, 62f), Brass, Brass, () =>
             {
                 if (ARAudioManager.Instance != null) ARAudioManager.Instance.PlayButtonClick();
                 SelectCard(currentIndex, playAudio: false);
-            }, out Image retryBg);
-        retryBg.color = PillActiveColor;
-        retryBtnText = CreateTMP("RetryTxt", retryGo.transform, "Coba Lagi", 25f, FontStyles.Bold, Color.white);
+            }, out _, out Button retryBtn);
+        ApplyButtonFeedback(retryBtn, Brass, new Color(0.95f, 0.74f, 0.34f, 1f), new Color(0.76f, 0.54f, 0.16f, 1f));
+        retryBtnText = CreateTMP("RetryTxt", retryGo.transform, "Coba Lagi", 24f, FontStyles.Bold, DrawerTeak);
         errorBadgeGo.SetActive(false);
 
-        // Drag hint at bottom inside viewport
-        dragHintText = CreateTMP("DragHint", vpFrame.transform, "Geser untuk putar 360° • Cubit/Gulir untuk zoom", 22f, FontStyles.Normal, new Color(0.95f, 0.89f, 0.72f, 0.84f));
-        dragHintText.raycastTarget = false;
-        RectTransform dhRt = dragHintText.GetComponent<RectTransform>();
-        dhRt.anchorMin = new Vector2(0f, 0f);
-        dhRt.anchorMax = new Vector2(1f, 0f);
-        dhRt.pivot = new Vector2(0.5f, 0f);
-        dhRt.anchoredPosition = new Vector2(0f, 12f);
-        dhRt.sizeDelta = new Vector2(-24f, 40f);
+        // 2. Brass-Capped Dark Teak Drawer (bottom ~34% portrait, right ~42% landscape)
+        GameObject drawerGo = CreateRect("LoreDrawer", safeArea,
+            new Vector2(0f, 0f), new Vector2(1f, 0.34f), new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+        drawerAreaRt = drawerGo.GetComponent<RectTransform>();
+        drawerBgImg = drawerGo.AddComponent<Image>();
+        drawerBgImg.sprite = solidSquareSprite;
+        drawerBgImg.type = Image.Type.Simple;
+        drawerBgImg.color = DrawerTeak;
+        drawerBgImg.raycastTarget = true;
 
-        // Unified Character Bar: [<] [Horizontal Chip Strip] [>]
-        GameObject charBar = CreateRect("CharacterBar", modal.transform,
-            new Vector2(0f, 0.33f), new Vector2(1f, 0.41f), new Vector2(0.5f, 0.5f),
-            Vector2.zero, Vector2.zero);
-        RectTransform cbRt = charBar.GetComponent<RectTransform>();
-        cbRt.offsetMin = new Vector2(26f, 0f);
-        cbRt.offsetMax = new Vector2(-26f, 0f);
+        // Crisp 2px gilded brass top rule in portrait (zero 9-slice corner artifacts)
+        GameObject topRuleGo = CreateRect("DrawerTopBrassRule", drawerAreaRt,
+            new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f),
+            Vector2.zero, new Vector2(0f, 2f));
+        drawerTopRuleRt = topRuleGo.GetComponent<RectTransform>();
+        Image topRuleImg = topRuleGo.AddComponent<Image>();
+        topRuleImg.color = Brass;
+        topRuleImg.raycastTarget = false;
 
-        GameObject prevBtn = CreateRoundedPill("PrevBtn", charBar.transform,
+        // Vertical brass left seam used only in wide landscape/desktop split
+        GameObject leftRuleGo = CreateRect("DrawerLeftBrassRule", drawerAreaRt,
+            new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(0f, 0.5f),
+            Vector2.zero, new Vector2(2f, 0f));
+        drawerLeftRuleRt = leftRuleGo.GetComponent<RectTransform>();
+        Image leftRuleImg = leftRuleGo.AddComponent<Image>();
+        leftRuleImg.color = Brass;
+        leftRuleImg.raycastTarget = false;
+        leftRuleGo.SetActive(false);
+
+        // Unboxed Horizontal Character Tab Rail inside top of Drawer
+        GameObject charBar = CreateRect("CharacterTabBar", drawerAreaRt,
+            new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f),
+            new Vector2(0f, -10f), new Vector2(0f, 66f));
+
+        GameObject prevGo = CreateRect("PrevTabBtn", charBar.transform,
             new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
-            Vector2.zero, new Vector2(88f, 76f), () => SelectCard(currentIndex - 1, playAudio: true), out Image prevBg);
-        prevBg.color = PillIdleColor;
-        CreateTMP("PrevTxt", prevBtn.transform, "<", 36f, FontStyles.Bold, Gold);
+            new Vector2(6f, 0f), new Vector2(44f, 62f));
+        Image prevHit = prevGo.AddComponent<Image>();
+        prevHit.color = new Color(1f, 1f, 1f, 0.001f);
+        Button prevBtn = prevGo.AddComponent<Button>();
+        ApplyButtonFeedback(prevBtn, new Color(1f, 1f, 1f, 0.001f), new Color(1f, 0.90f, 0.70f, 0.10f), new Color(0.898f, 0.663f, 0.231f, 0.18f));
+        prevBtn.onClick.AddListener(() => SelectCard(currentIndex - 1, playAudio: true));
+        CreateTMP("PrevTxt", prevGo.transform, "\u2039", 34f, FontStyles.Bold, MutedParchment);
 
-        GameObject nextBtn = CreateRoundedPill("NextBtn", charBar.transform,
+        GameObject nextGo = CreateRect("NextTabBtn", charBar.transform,
             new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f),
-            Vector2.zero, new Vector2(88f, 76f), () => SelectCard(currentIndex + 1, playAudio: true), out Image nextBg);
-        nextBg.color = PillIdleColor;
-        CreateTMP("NextTxt", nextBtn.transform, ">", 36f, FontStyles.Bold, Gold);
+            new Vector2(-6f, 0f), new Vector2(44f, 62f));
+        Image nextHit = nextGo.AddComponent<Image>();
+        nextHit.color = new Color(1f, 1f, 1f, 0.001f);
+        Button nextBtn = nextGo.AddComponent<Button>();
+        ApplyButtonFeedback(nextBtn, new Color(1f, 1f, 1f, 0.001f), new Color(1f, 0.90f, 0.70f, 0.10f), new Color(0.898f, 0.663f, 0.231f, 0.18f));
+        nextBtn.onClick.AddListener(() => SelectCard(currentIndex + 1, playAudio: true));
+        CreateTMP("NextTxt", nextGo.transform, "\u203A", 34f, FontStyles.Bold, MutedParchment);
 
         GameObject stripGo = CreateRect("SelectorStrip", charBar.transform,
-            Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f),
-            Vector2.zero, Vector2.zero);
+            Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
         RectTransform stripRt = stripGo.GetComponent<RectTransform>();
-        stripRt.offsetMin = new Vector2(98f, 4f);
-        stripRt.offsetMax = new Vector2(-98f, -4f);
+        stripRt.offsetMin = new Vector2(50f, 0f);
+        stripRt.offsetMax = new Vector2(-50f, 0f);
 
         selectorScrollRect = stripGo.AddComponent<ScrollRect>();
         selectorScrollRect.horizontal = true;
@@ -1339,8 +1584,8 @@ public class WayangCardGallery : MonoBehaviour
         GameObject stripContent = CreateRect("StripContent", stripViewport.transform,
             new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(0f, 0.5f), Vector2.zero, Vector2.zero);
         HorizontalLayoutGroup hlg = stripContent.AddComponent<HorizontalLayoutGroup>();
-        hlg.spacing = 12f;
-        hlg.padding = new RectOffset(4, 4, 4, 4);
+        hlg.spacing = 4f;
+        hlg.padding = new RectOffset(4, 4, 0, 0);
         hlg.childControlWidth = false;
         hlg.childControlHeight = false;
         hlg.childForceExpandWidth = false;
@@ -1351,29 +1596,30 @@ public class WayangCardGallery : MonoBehaviour
         selectorScrollRect.content = stripContent.GetComponent<RectTransform>();
         selectorStripContent = stripContent.transform;
 
-        // Expanded Scrollable Localized Description Panel (Title pinned at top + slim scrollbar)
-        GameObject descBox = CreateRoundedPill("DescriptionBox", modal.transform,
-            new Vector2(0f, 0.02f), new Vector2(1f, 0.32f), new Vector2(0.5f, 0.5f),
-            Vector2.zero, Vector2.zero, null, out Image descBg);
-        descBg.color = PanelTint;
-        RectTransform dbRt = descBox.GetComponent<RectTransform>();
-        dbRt.offsetMin = new Vector2(26f, 22f);
-        dbRt.offsetMax = new Vector2(-26f, -6f);
+        // Quiet horizontal rule directly beneath the character tab rail
+        GameObject railRuleGo = CreateRect("TabRailRule", drawerAreaRt,
+            new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f),
+            new Vector2(0f, -83f), new Vector2(-56f, 2f));
+        Image railRuleImg = railRuleGo.AddComponent<Image>();
+        railRuleImg.color = QuietRule;
+        railRuleImg.raycastTarget = false;
 
-        charTitleText = CreateTMP("CharTitle", descBox.transform, "Arjuna", 34f, FontStyles.Bold, Gold);
+        // Editorial Character Heading (more space above heading than below it)
+        charTitleText = CreateTMP("CharTitle", drawerAreaRt, "Arjuna", 46f, FontStyles.Bold, Ivory);
         charTitleText.alignment = TextAlignmentOptions.MidlineLeft;
-        RectTransform charTitleRt = charTitleText.GetComponent<RectTransform>();
+        charTitleRt = charTitleText.GetComponent<RectTransform>();
         charTitleRt.anchorMin = new Vector2(0f, 1f);
         charTitleRt.anchorMax = new Vector2(1f, 1f);
         charTitleRt.pivot = new Vector2(0.5f, 1f);
-        charTitleRt.anchoredPosition = new Vector2(0f, -12f);
-        charTitleRt.sizeDelta = new Vector2(-44f, 48f);
+        charTitleRt.anchoredPosition = new Vector2(0f, -106f);
+        charTitleRt.sizeDelta = new Vector2(-64f, 60f);
 
-        GameObject descScrollGo = CreateRect("DescScroll", descBox.transform, Vector2.zero, Vector2.one,
+        // Scrollable Character Lore Copy
+        GameObject descScrollGo = CreateRect("DescScroll", drawerAreaRt, Vector2.zero, Vector2.one,
             new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
-        RectTransform dsRt = descScrollGo.GetComponent<RectTransform>();
-        dsRt.offsetMin = new Vector2(22f, 16f);
-        dsRt.offsetMax = new Vector2(-18f, -64f);
+        descScrollRt = descScrollGo.GetComponent<RectTransform>();
+        descScrollRt.offsetMin = new Vector2(32f, 20f);
+        descScrollRt.offsetMax = new Vector2(-24f, -176f);
 
         descScrollRect = descScrollGo.AddComponent<ScrollRect>();
         descScrollRect.horizontal = false;
@@ -1389,9 +1635,9 @@ public class WayangCardGallery : MonoBehaviour
         descScrollRect.viewport = dvRt;
 
         GameObject descSbGo = CreateRect("DescScrollbar", descScrollGo.transform,
-            new Vector2(1f, 0f), new Vector2(1f, 1f), new Vector2(1f, 0.5f), Vector2.zero, new Vector2(6f, 0f));
+            new Vector2(1f, 0f), new Vector2(1f, 1f), new Vector2(1f, 0.5f), Vector2.zero, new Vector2(5f, 0f));
         Image descSbTrack = descSbGo.AddComponent<Image>();
-        descSbTrack.color = new Color(0.14f, 0.08f, 0.05f, 0.80f);
+        descSbTrack.color = QuietRule;
         Scrollbar descSb = descSbGo.AddComponent<Scrollbar>();
         descSb.direction = Scrollbar.Direction.BottomToTop;
         GameObject descSlide = CreateRect("SlidingArea", descSbGo.transform, Vector2.zero, Vector2.one,
@@ -1399,7 +1645,7 @@ public class WayangCardGallery : MonoBehaviour
         GameObject descHandle = CreateRect("Handle", descSlide.transform, Vector2.zero, Vector2.one,
             new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
         Image descHandleImg = descHandle.AddComponent<Image>();
-        descHandleImg.color = Gold;
+        descHandleImg.color = Brass;
         descSb.handleRect = descHandle.GetComponent<RectTransform>();
         descSb.targetGraphic = descHandleImg;
         descScrollRect.verticalScrollbar = descSb;
@@ -1415,11 +1661,59 @@ public class WayangCardGallery : MonoBehaviour
         descVlg.childForceExpandHeight = false;
         descScrollRect.content = descContent.GetComponent<RectTransform>();
 
-        charDescText = CreateTMP("DescText", descContent.transform, "", 28f, FontStyles.Normal, Ivory);
+        charDescText = CreateTMP("DescText", descContent.transform, "", 27f, FontStyles.Normal, BodyParchment);
         charDescText.alignment = TextAlignmentOptions.TopLeft;
         charDescText.textWrappingMode = TextWrappingModes.Normal;
 
+        ApplyResponsiveLayout(true);
         rootPanel.SetActive(false);
+    }
+
+    private void ApplyResponsiveLayout(bool force)
+    {
+        if (!force && lastLayoutWidth == Screen.width && lastLayoutHeight == Screen.height) return;
+        lastLayoutWidth = Screen.width;
+        lastLayoutHeight = Screen.height;
+
+        bool isLandscape = Screen.width > Screen.height * 1.05f;
+        if (canvasScaler != null)
+        {
+            canvasScaler.referenceResolution = isLandscape ? new Vector2(1920f, 1080f) : new Vector2(1080f, 1920f);
+            canvasScaler.matchWidthOrHeight = isLandscape ? 0.5f : 0.25f;
+        }
+
+        if (stageAreaRt != null)
+        {
+            stageAreaRt.anchorMin = isLandscape ? new Vector2(0f, 0f) : new Vector2(0f, 0.34f);
+            stageAreaRt.anchorMax = isLandscape ? new Vector2(0.58f, 1f) : new Vector2(1f, 1f);
+            stageAreaRt.offsetMin = Vector2.zero;
+            stageAreaRt.offsetMax = Vector2.zero;
+        }
+
+        if (drawerAreaRt != null)
+        {
+            drawerAreaRt.anchorMin = isLandscape ? new Vector2(0.58f, 0f) : new Vector2(0f, 0f);
+            drawerAreaRt.anchorMax = isLandscape ? new Vector2(1f, 1f) : new Vector2(1f, 0.34f);
+            drawerAreaRt.offsetMin = Vector2.zero;
+            drawerAreaRt.offsetMax = Vector2.zero;
+        }
+
+        if (drawerBgImg != null)
+        {
+            drawerBgImg.sprite = solidSquareSprite;
+            drawerBgImg.type = Image.Type.Simple;
+            drawerBgImg.color = DrawerTeak;
+        }
+
+        if (drawerTopRuleRt != null)
+        {
+            drawerTopRuleRt.gameObject.SetActive(!isLandscape);
+        }
+
+        if (drawerLeftRuleRt != null)
+        {
+            drawerLeftRuleRt.gameObject.SetActive(isLandscape);
+        }
     }
 
     private GameObject CreateRect(string name, Transform parent, Vector2 anchorMin, Vector2 anchorMax,
@@ -1436,21 +1730,50 @@ public class WayangCardGallery : MonoBehaviour
         return go;
     }
 
-    private GameObject CreateRoundedPill(string name, Transform parent, Vector2 anchorMin, Vector2 anchorMax,
-        Vector2 pivot, Vector2 pos, Vector2 size, UnityEngine.Events.UnityAction onClick, out Image img)
+    private GameObject CreateStageControl(string name, Transform parent, Vector2 anchorMin, Vector2 anchorMax,
+        Vector2 pivot, Vector2 pos, Vector2 size, Color fillColor, Color borderColor,
+        UnityEngine.Events.UnityAction onClick, out Image bgImg, out Button btn)
     {
         GameObject go = CreateRect(name, parent, anchorMin, anchorMax, pivot, pos, size);
-        img = go.AddComponent<Image>();
-        img.sprite = roundedPillSprite;
-        img.type = Image.Type.Sliced;
-        img.raycastTarget = onClick != null;
+        bgImg = go.AddComponent<Image>();
+        bgImg.sprite = stagePillSprite;
+        bgImg.type = Image.Type.Sliced;
+        bgImg.color = fillColor;
+        bgImg.raycastTarget = onClick != null;
+
+        if (borderColor.a > 0.01f)
+        {
+            GameObject outlineGo = CreateRect("Border", go.transform, Vector2.zero, Vector2.one,
+                new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+            Image outlineImg = outlineGo.AddComponent<Image>();
+            outlineImg.sprite = stageOutlineSprite;
+            outlineImg.type = Image.Type.Sliced;
+            outlineImg.color = borderColor;
+            outlineImg.raycastTarget = false;
+        }
+
+        btn = null;
         if (onClick != null)
         {
-            Button btn = go.AddComponent<Button>();
-            btn.targetGraphic = img;
+            btn = go.AddComponent<Button>();
+            btn.targetGraphic = bgImg;
             btn.onClick.AddListener(onClick);
         }
         return go;
+    }
+
+    private static void ApplyButtonFeedback(Button btn, Color normalTint, Color hoverTint, Color pressedTint)
+    {
+        if (btn == null) return;
+        ColorBlock cb = btn.colors;
+        cb.normalColor = normalTint == Color.white || normalTint.a < 0.05f ? normalTint : Color.white;
+        cb.highlightedColor = hoverTint == CloseHoverTint || hoverTint.a < 0.25f ? hoverTint : new Color(1.12f, 1.08f, 1.04f, 1f);
+        cb.pressedColor = pressedTint == CloseHoverTint || pressedTint.a < 0.25f ? pressedTint : new Color(0.84f, 0.78f, 0.72f, 1f);
+        cb.selectedColor = cb.highlightedColor;
+        cb.disabledColor = new Color(0.60f, 0.58f, 0.55f, 0.55f);
+        cb.colorMultiplier = 1f;
+        cb.fadeDuration = 0.08f;
+        btn.colors = cb;
     }
 
     private TMP_Text CreateTMP(string name, Transform parent, string text, float size, FontStyles style, Color color)
@@ -1468,6 +1791,16 @@ public class WayangCardGallery : MonoBehaviour
         tmp.fontSizeMax = size;
         tmp.raycastTarget = false;
         return tmp;
+    }
+
+    private static Sprite MakeSolidSprite()
+    {
+        Texture2D tex = new Texture2D(4, 4, TextureFormat.RGBA32, false);
+        Color[] pix = new Color[16];
+        for (int i = 0; i < pix.Length; i++) pix[i] = Color.white;
+        tex.SetPixels(pix);
+        tex.Apply();
+        return Sprite.Create(tex, new Rect(0, 0, 4, 4), new Vector2(0.5f, 0.5f), 100f);
     }
 
     private static Sprite MakeRoundedSprite(int size, int radius, Color fill, Color border, int borderThickness)
@@ -1490,7 +1823,7 @@ public class WayangCardGallery : MonoBehaviour
                     pix[y * size + x] = Color.clear;
                     continue;
                 }
-                bool isBorder = dist > r - borderThickness &&
+                bool isBorder = borderThickness > 0 && dist > r - borderThickness &&
                                 (x < borderThickness || x >= size - borderThickness ||
                                  y < borderThickness || y >= size - borderThickness ||
                                  (dx > 0f && dy > 0f));
@@ -1503,6 +1836,197 @@ public class WayangCardGallery : MonoBehaviour
         tex.Apply();
         Vector4 slice = new Vector4(radius, radius, radius, radius);
         return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, slice);
+    }
+
+    private static Sprite MakeRoundedOutlineSprite(int size, int radius, int thickness)
+    {
+        Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+        tex.filterMode = FilterMode.Bilinear;
+        Color[] pix = new Color[size * size];
+        float r = radius;
+
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                float dx = x < r ? (r - x) : (x > size - 1 - r ? x - (size - 1 - r) : 0f);
+                float dy = y < r ? (r - y) : (y > size - 1 - r ? y - (size - 1 - r) : 0f);
+                float dist = Mathf.Sqrt(dx * dx + dy * dy);
+                float outerAlpha = Mathf.Clamp01(r - dist + 0.5f);
+                bool onEdge = x < thickness || x >= size - thickness || y < thickness || y >= size - thickness || (dx > 0f && dy > 0f && dist > r - thickness);
+                pix[y * size + x] = (outerAlpha > 0f && onEdge) ? new Color(1f, 1f, 1f, outerAlpha) : Color.clear;
+            }
+        }
+        tex.SetPixels(pix);
+        tex.Apply();
+        Vector4 slice = new Vector4(radius, radius, radius, radius);
+        return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, slice);
+    }
+
+    private static Sprite MakeTopRoundedDrawerSprite(int size, int radius, Color fill, Color topBrassRule, int ruleThickness)
+    {
+        Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+        tex.filterMode = FilterMode.Bilinear;
+        Color[] pix = new Color[size * size];
+        float r = radius;
+
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                // Round only top corners; bottom remains flush rectangular edge
+                float dx = x < r ? (r - x) : (x > size - 1 - r ? x - (size - 1 - r) : 0f);
+                float dy = y > size - 1 - r ? y - (size - 1 - r) : 0f;
+                float dist = Mathf.Sqrt(dx * dx + dy * dy);
+                float outerAlpha = dy > 0f ? Mathf.Clamp01(r - dist + 0.65f) : 1f;
+                if (outerAlpha <= 0f)
+                {
+                    pix[y * size + x] = Color.clear;
+                    continue;
+                }
+
+                bool isTopRule = y >= size - ruleThickness || (dy > 0f && dist > r - ruleThickness);
+                Color c = isTopRule ? topBrassRule : fill;
+                c.a *= outerAlpha;
+                pix[y * size + x] = c;
+            }
+        }
+        tex.SetPixels(pix);
+        tex.Apply();
+        Vector4 slice = new Vector4(radius, 2, radius, radius + 2);
+        return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, slice);
+    }
+
+    private static Texture2D MakeKelirBackdropTexture(int size)
+    {
+        Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+        tex.wrapMode = TextureWrapMode.Clamp;
+        tex.filterMode = FilterMode.Bilinear;
+        Color[] pix = new Color[size * size];
+
+        Color centerAmber = new Color(0.365f, 0.243f, 0.129f, 1f); // #5D3E21 warm blencong center
+        Color midKelir = BlencongGlow;                              // #2B1F16
+        Color edgeTeak = OuterTeak;                                 // #120D09
+
+        for (int y = 0; y < size; y++)
+        {
+            float ny = (float)y / (size - 1);
+            // Subtle woven cotton screen grain along horizontal warp threads
+            float weave = Mathf.Sin(ny * size * 0.85f) * 0.008f;
+            for (int x = 0; x < size; x++)
+            {
+                float nx = (float)x / (size - 1);
+                float dx = (nx - 0.5f) * 1.15f;
+                float dy = (ny - 0.54f) * 0.92f;
+                float radial = Mathf.Clamp01(Mathf.Sqrt(dx * dx + dy * dy) / 0.55f);
+
+                Color c = radial < 0.48f
+                    ? Color.Lerp(centerAmber, midKelir, radial / 0.48f)
+                    : Color.Lerp(midKelir, edgeTeak, Mathf.SmoothStep(0f, 1f, (radial - 0.48f) / 0.52f));
+
+                c.r = Mathf.Clamp01(c.r + weave);
+                c.g = Mathf.Clamp01(c.g + weave * 0.8f);
+                c.b = Mathf.Clamp01(c.b + weave * 0.5f);
+                pix[y * size + x] = c;
+            }
+        }
+        tex.SetPixels(pix);
+        tex.Apply();
+        return tex;
+    }
+
+    private static Texture2D MakeCardIconTexture(int size)
+    {
+        Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+        tex.filterMode = FilterMode.Bilinear;
+        Color[] pix = new Color[size * size];
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                bool back = (x >= 20 && x <= 40 && y >= 14 && y <= 40) && (x <= 22 || x >= 38 || y <= 16 || y >= 38) && (x > 29 || y > 34);
+                bool front = (x >= 8 && x <= 30 && y >= 8 && y <= 34) && (x <= 10 || x >= 28 || y <= 10 || y >= 32);
+                pix[y * size + x] = (front || back) ? Color.white : Color.clear;
+            }
+        }
+        tex.SetPixels(pix);
+        tex.Apply();
+        return tex;
+    }
+
+    private static Texture2D MakeSpeakerIconTexture(int size)
+    {
+        Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+        tex.filterMode = FilterMode.Bilinear;
+        Color[] pix = new Color[size * size];
+        float cy = size * 0.5f;
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                float dy = Mathf.Abs(y - cy);
+                bool body = x >= 8 && x <= 15 && dy <= 5f;
+                bool cone = x > 15 && x <= 25 && dy <= 5f + (x - 15) * 0.9f;
+                float dist = Mathf.Sqrt((x - 24f) * (x - 24f) + (y - cy) * (y - cy));
+                bool wave1 = x >= 27 && Mathf.Abs(dist - 8.5f) <= 1.3f && dy <= 7f;
+                bool wave2 = x >= 30 && Mathf.Abs(dist - 14.5f) <= 1.3f && dy <= 12f;
+                pix[y * size + x] = (body || cone || wave1 || wave2) ? Color.white : Color.clear;
+            }
+        }
+        tex.SetPixels(pix);
+        tex.Apply();
+        return tex;
+    }
+
+    private static Texture2D MakeResetIconTexture(int size)
+    {
+        Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+        tex.filterMode = FilterMode.Bilinear;
+        Color[] pix = new Color[size * size];
+        float cx = size * 0.5f;
+        float cy = size * 0.5f;
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                float dx = x - cx;
+                float dy = y - cy;
+                float dist = Mathf.Sqrt(dx * dx + dy * dy);
+                float angle = Mathf.Atan2(dy, dx) * Mathf.Rad2Deg;
+                bool arc = Mathf.Abs(dist - 13f) <= 1.6f && (angle > 40f || angle < -10f);
+                bool head = x >= 28 && x <= 37 && y >= 29 && y <= 38 && (Mathf.Abs(x - 33f) + Mathf.Abs(y - 34f) <= 5f);
+                pix[y * size + x] = (arc || head) ? Color.white : Color.clear;
+            }
+        }
+        tex.SetPixels(pix);
+        tex.Apply();
+        return tex;
+    }
+
+    private static Texture2D MakeCloseIconTexture(int size)
+    {
+        Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+        tex.filterMode = FilterMode.Bilinear;
+        Color[] pix = new Color[size * size];
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                if (x < 10 || x > size - 11 || y < 10 || y > size - 11)
+                {
+                    pix[y * size + x] = Color.clear;
+                    continue;
+                }
+                float d1 = Mathf.Abs(x - y) * 0.7071f;
+                float d2 = Mathf.Abs(x + y - (size - 1)) * 0.7071f;
+                float d = Mathf.Min(d1, d2);
+                float a = Mathf.Clamp01(2.2f - d);
+                pix[y * size + x] = a > 0f ? new Color(1f, 1f, 1f, a) : Color.clear;
+            }
+        }
+        tex.SetPixels(pix);
+        tex.Apply();
+        return tex;
     }
 
     /// <summary>
