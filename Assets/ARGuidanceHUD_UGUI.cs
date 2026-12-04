@@ -1,70 +1,63 @@
 using TMPro;
 using UnityEngine;
-using UnityEngine.EventSystems;
 using UnityEngine.UI;
-#if ENABLE_INPUT_SYSTEM
-using UnityEngine.InputSystem.UI;
-#endif
 
 /// <summary>
-/// Full UGUI Canvas implementation of ARGuidanceHUD using 9-sliced SDF pill sprites
-/// for smooth unstretched edges and complete parity with OnGUI() interactions.
+/// Full UGUI Canvas implementation of ARGuidanceHUD unified onto the Kelir Dalang Stage
+/// design system (DESIGN.md) with dirty-checked updates, landscape adaptation,
+/// Escape modal exit, and cardless Gallery onboarding guidance.
 /// </summary>
 [DisallowMultipleComponent]
 public class ARGuidanceHUD_UGUI : MonoBehaviour
 {
     private ARGuidanceHUD hud;
     private Canvas canvas;
+    private CanvasScaler scaler;
     private CanvasGroup liveHudGroup;
+
+    private int lastScreenW = -1;
+    private int lastScreenH = -1;
 
     // Top bar
     private GameObject langPillGo;
-    private Image langPillBg;
-    private RawImage langFlagImg;
     private TMP_Text langLabel;
+    private RawImage langFlagImg;
     private GameObject dlBtnGo;
     private RawImage dlBtnImg;
-    private TMP_Text dlLabelText;
     private GameObject settingsBtnGo;
     private RawImage settingsBgImg;
     private RawImage settingsCogImg;
-    private TMP_Text settingsLabelText;
     private GameObject camSwitchGo;
     private RawImage camSwitchImg;
-    private TMP_Text camLabelText;
 
     // Toast
     private GameObject toastGo;
-    private Image toastBg;
     private TMP_Text toastText;
 
     // Reticle
     private RawImage reticleImg;
 
     // Bottom dock
+    private RectTransform dockRt;
     private GameObject bannerGo;
     private CanvasGroup bannerGroup;
-    private Image bannerBg;
     private TMP_Text bannerText;
+    private Button bannerBtn;
+    private float untrackedElapsed = 0f;
     private GameObject shutterGo;
     private RawImage shutterImg;
     private Image shutterCoreImg;
     private GameObject galleryBtnGo;
     private RawImage galleryBgImg;
     private RawImage galleryIconImg;
-    private TMP_Text galleryLabelText;
     private GameObject swapCamBtnGo;
     private RawImage swapCamBgImg;
     private RawImage swapCamIconImg;
     private GameObject recDurationGo;
-    private Image recDurBg;
     private TMP_Text recDurationText;
     private GameObject modePillGo;
-    private Image modePillBg;
     private RectTransform modeSliderRt;
     private Image modeSliderImg;
-    private Image fotoTabBg;
-    private Image videoTabBg;
     private TMP_Text fotoTabText;
     private TMP_Text videoTabText;
     private float modeSlideT = 0f;
@@ -72,57 +65,104 @@ public class ARGuidanceHUD_UGUI : MonoBehaviour
     // Overlays
     private Image flashOverlayImg;
     private GameObject previewOverlayGo;
-    private Image previewCardBg;
+    private RectTransform previewCardRt;
+    private RectTransform previewNavRt;
+    private RectTransform previewStageBandRt;
+    private RectTransform previewDeckRt;
+    private RectTransform previewDeckLeftRuleRt;
+    private RectTransform previewShotContainerRt;
     private TMP_Text previewTitleText;
+    private RectTransform previewCloseBtnRt;
     private RawImage previewShotImg;
     private TMP_Text previewInfoText;
-    private Image previewDiscardBg;
+    private TMP_Text previewTabExportText;
+    private TMP_Text previewTabDetailsText;
+    private RectTransform previewTabUnderlineRt;
+    private GameObject previewExportPanelGo;
+    private GameObject previewDetailsPanelGo;
+    private TMP_Text previewSpecFileText;
+    private TMP_Text previewSpecResText;
+    private TMP_Text previewDetFileLbl;
+    private TMP_Text previewDetFileVal;
+    private TMP_Text previewDetResLbl;
+    private TMP_Text previewDetResVal;
+    private TMP_Text previewDetSizeLbl;
+    private TMP_Text previewDetSizeVal;
+    private TMP_Text previewDetDestLbl;
+    private TMP_Text previewDetDestVal;
+    private RectTransform previewDiscRt;
+    private RectTransform previewSaveRt;
     private TMP_Text previewDiscardText;
-    private Image previewSaveBg;
     private TMP_Text previewSaveText;
+    private int previewActiveTab = 0;
+    private int lastPreviewTab = -1;
+    private string cachedPreviewFileName = "";
+    private int cachedPreviewBytes = 0;
 
     private GameObject cacheConfirmGo;
-    private Image cacheCardBg;
+    private RectTransform cacheCardRt;
     private TMP_Text cacheTitleText;
     private TMP_Text cacheBodyText;
-    private Image cacheCancelBg;
     private TMP_Text cacheCancelText;
-    private Image cacheConfirmBg;
     private TMP_Text cacheConfirmText;
 
     private GameObject settingsOverlayGo;
-    private Image settingsCardBg;
+    private RectTransform settingsCardRt;
+    private RectTransform settingsTitleRt;
+    private RectTransform settingsTopRuleRt;
+    private RectTransform settingsRow1Rt;
+    private RectTransform settingsRule1Rt;
+    private RectTransform settingsRow2Rt;
+    private RectTransform settingsRule2Rt;
+    private RectTransform settingsRow3Rt;
+    private RectTransform settingsRule3Rt;
+    private RectTransform settingsRow4Rt;
+    private RectTransform settingsCloseRt;
     private TMP_Text settingsTitleText;
-    private Image settingsToggleRowBg;
     private TMP_Text settingsToggleLabel;
     private TMP_Text settingsToggleSub;
     private TMP_Text settingsToggleState;
-    private Image settingsLangRowBg;
     private TMP_Text settingsLangLabel;
     private TMP_Text settingsLangSub;
     private TMP_Text settingsLangValue;
-    private RectTransform settingsCardRt;
+    private TMP_Text settingsFpsLabel;
+    private TMP_Text settingsFpsSub;
+    private TMP_Text settingsFpsValue;
+    private GameObject settingsCacheRuleGo;
     private GameObject settingsCacheRowGo;
-    private Image settingsCacheRowBg;
     private TMP_Text settingsCacheLabel;
     private TMP_Text settingsCacheSub;
     private TMP_Text settingsCacheValue;
-    private Image settingsCloseBg;
     private TMP_Text settingsCloseText;
 
-    // Cached 9-sliced sprites
-    private Sprite simplePillSprite;
-    private Sprite pillBgSprite;
-    private Sprite modePillBgSprite;
-    private Sprite modeActiveSprite;
-    private Sprite cancelPillSprite;
-    private Sprite confirmPillSprite;
-    private Sprite toastSprite;
+    // Dirty-check state caches (prevent per-frame allocations and TMP rebuilds)
+    private int lastTopLang = -1;
+    private int lastLayoutState = -1;
+    private string lastToastStr = null;
+    private bool lastWasTracked = false;
+    private string lastTrackedName = null;
+    private int lastBannerVariant = -1;
+    private int lastBannerLang = -1;
+    private int lastGalleryLang = -1;
+    private int lastRecSecond = -1;
+    private int lastModeLang = -1;
+    private float lastSliderEased = -1f;
+    private float lastReticleAlpha = -1f;
+    private float lastBannerAlpha = -1f;
+    private float lastShutterColorEased = -1f;
+    private int lastShutterRecState = -1;
+    private int lastSettingsKey = -1;
+    private int lastCacheLang = -1;
+    private bool lastPreviewIsPhoto = false;
+    private int lastPreviewLang = -1;
+    private Texture lastPreviewTex = null;
 
-    private static readonly Color Ivory = new Color(0.96f, 0.93f, 0.88f, 1f);
-    private static readonly Color Gold = new Color(1.0f, 0.70f, 0.18f, 1f);
+    private static readonly Color Ivory = WayangKelirUI.ParchmentIvory;
+    private static readonly Color BodyParchment = WayangKelirUI.BodyParchment;
+    private static readonly Color MutedParchment = WayangKelirUI.MutedParchment;
+    private static readonly Color Gold = WayangKelirUI.BrassAccent;
     private static readonly Color SoftGold = new Color(1.0f, 0.92f, 0.65f, 1f);
-    private static readonly Color HintIvory = new Color(0.96f, 0.92f, 0.85f, 0.95f);
+    private static readonly Color HintIvory = WayangKelirUI.BodyParchment;
 
     private void Start()
     {
@@ -138,22 +178,13 @@ public class ARGuidanceHUD_UGUI : MonoBehaviour
 
     public static void EnsureEventSystem()
     {
-        if (EventSystem.current != null || Object.FindAnyObjectByType<EventSystem>() != null) return;
-        GameObject esGo = new GameObject("EventSystem");
-        esGo.AddComponent<EventSystem>();
-#if ENABLE_INPUT_SYSTEM
-        esGo.AddComponent<InputSystemUIInputModule>();
-#else
-        esGo.AddComponent<StandaloneInputModule>();
-#endif
-        DontDestroyOnLoad(esGo);
+        WayangKelirUI.EnsureEventSystem();
     }
 
     private void Update()
     {
         if (hud == null || canvas == null) return;
 
-        // Hide entire UGUI canvas while capturing a clean camera screenshot
         if (hud.HideUIForCapture)
         {
             if (canvas.enabled) canvas.enabled = false;
@@ -161,7 +192,7 @@ public class ARGuidanceHUD_UGUI : MonoBehaviour
         }
         if (!canvas.enabled) canvas.enabled = true;
 
-        BindSpritesIfNeeded();
+        ApplyOrientationLayout();
 
         // Camera flash
         if (flashOverlayImg != null)
@@ -186,11 +217,25 @@ public class ARGuidanceHUD_UGUI : MonoBehaviour
             return;
         }
 
+        // Escape / Android Back exits active HUD overlay cleanly
+        if (WayangKelirUI.WasEscapePressedThisFrame())
+        {
+            if (showCacheConf) { hud.CloseCacheConfirm(); return; }
+            if (showSettings) { hud.CloseSettings(); return; }
+            if (showPhotoPrev) { hud.DiscardPendingScreenshot(); return; }
+            if (showVideoPrev) { hud.DiscardPendingVideo(); return; }
+        }
+
         if (showPhotoPrev || showVideoPrev)
         {
             SetLiveHudVisible(false);
             if (cacheConfirmGo != null) cacheConfirmGo.SetActive(false);
             if (settingsOverlayGo != null) settingsOverlayGo.SetActive(false);
+            if (previewOverlayGo != null && !previewOverlayGo.activeSelf)
+            {
+                previewActiveTab = 0;
+                lastPreviewTab = -1;
+            }
             UpdatePreviewOverlay(showPhotoPrev);
             return;
         }
@@ -221,194 +266,255 @@ public class ARGuidanceHUD_UGUI : MonoBehaviour
         UpdateLiveHud();
     }
 
+    private void ApplyOrientationLayout(bool force = false)
+    {
+        if (scaler == null) return;
+        int w = Screen.width;
+        int h = Screen.height;
+        if (!force && w == lastScreenW && h == lastScreenH) return;
+        lastScreenW = w;
+        lastScreenH = h;
+
+        bool landscape = w > h * 1.05f;
+        scaler.referenceResolution = landscape ? new Vector2(1020f, 574f) : new Vector2(480f, 854f);
+        scaler.matchWidthOrHeight = landscape ? 0.5f : 0.15f;
+
+        if (dockRt != null)
+        {
+            dockRt.anchoredPosition = new Vector2(0f, landscape ? 10f : 20f);
+            dockRt.sizeDelta = landscape ? new Vector2(520f, 260f) : new Vector2(510f, 320f);
+        }
+        if (previewNavRt != null)
+        {
+            previewNavRt.sizeDelta = new Vector2(0f, landscape ? 74f : 92f);
+        }
+        if (previewStageBandRt != null)
+        {
+            if (landscape)
+            {
+                previewStageBandRt.anchorMin = new Vector2(0f, 0f);
+                previewStageBandRt.anchorMax = new Vector2(0.58f, 1f);
+                previewStageBandRt.offsetMin = Vector2.zero;
+                previewStageBandRt.offsetMax = new Vector2(0f, -74f);
+            }
+            else
+            {
+                previewStageBandRt.anchorMin = Vector2.zero;
+                previewStageBandRt.anchorMax = Vector2.one;
+                previewStageBandRt.offsetMin = new Vector2(0f, 380f);
+                previewStageBandRt.offsetMax = new Vector2(0f, -92f);
+            }
+        }
+        if (previewDeckRt != null)
+        {
+            if (landscape)
+            {
+                previewDeckRt.anchorMin = new Vector2(0.58f, 0f);
+                previewDeckRt.anchorMax = new Vector2(1f, 1f);
+                previewDeckRt.pivot = new Vector2(0.5f, 0.5f);
+                previewDeckRt.offsetMin = Vector2.zero;
+                previewDeckRt.offsetMax = new Vector2(0f, -74f);
+            }
+            else
+            {
+                previewDeckRt.anchorMin = new Vector2(0f, 0f);
+                previewDeckRt.anchorMax = new Vector2(1f, 0f);
+                previewDeckRt.pivot = new Vector2(0.5f, 0f);
+                previewDeckRt.anchoredPosition = Vector2.zero;
+                previewDeckRt.sizeDelta = new Vector2(0f, 380f);
+            }
+        }
+        if (previewDeckLeftRuleRt != null)
+        {
+            previewDeckLeftRuleRt.gameObject.SetActive(landscape);
+        }
+        if (previewShotContainerRt != null)
+        {
+            previewShotContainerRt.offsetMin = landscape ? new Vector2(22f, 18f) : new Vector2(36f, 22f);
+            previewShotContainerRt.offsetMax = landscape ? new Vector2(-22f, -18f) : new Vector2(-36f, -22f);
+        }
+
+        if (cacheCardRt != null)
+        {
+            cacheCardRt.sizeDelta = landscape ? new Vector2(540f, 270f) : new Vector2(500f, 290f);
+        }
+        if (settingsCardRt != null)
+        {
+            lastSettingsKey = -1; // Force crisp size recalculation on orientation switch
+        }
+    }
+
     private void SetLiveHudVisible(bool visible)
     {
         if (liveHudGroup == null) return;
         float targetAlpha = visible ? (hud != null ? hud.PairInteractionHudDim : 1f) : 0f;
-        liveHudGroup.alpha = Mathf.MoveTowards(liveHudGroup.alpha, targetAlpha, Time.unscaledDeltaTime * 4f);
+        if (Mathf.Abs(liveHudGroup.alpha - targetAlpha) > 0.001f)
+            liveHudGroup.alpha = Mathf.MoveTowards(liveHudGroup.alpha, targetAlpha, Time.unscaledDeltaTime * 4f);
         liveHudGroup.blocksRaycasts = visible;
         liveHudGroup.interactable = visible;
     }
 
-    private void BindSpritesIfNeeded()
-    {
-        if (simplePillSprite == null && hud.SimplePillTex != null)
-        {
-            simplePillSprite = ToSlicedSprite(hud.SimplePillTex, 20);
-            if (langPillBg != null) langPillBg.sprite = simplePillSprite;
-            if (recDurBg != null) recDurBg.sprite = simplePillSprite;
-            if (settingsToggleRowBg != null) settingsToggleRowBg.sprite = simplePillSprite;
-            if (settingsLangRowBg != null) settingsLangRowBg.sprite = simplePillSprite;
-            if (settingsCacheRowBg != null) settingsCacheRowBg.sprite = simplePillSprite;
-            if (settingsCloseBg != null) settingsCloseBg.sprite = simplePillSprite;
-        }
-        if (pillBgSprite == null && hud.PillBgTex != null)
-        {
-            pillBgSprite = ToSlicedSprite(hud.PillBgTex, 14);
-            if (bannerBg != null) bannerBg.sprite = pillBgSprite;
-            if (previewCardBg != null) previewCardBg.sprite = pillBgSprite;
-            if (cacheCardBg != null) cacheCardBg.sprite = pillBgSprite;
-            if (settingsCardBg != null) settingsCardBg.sprite = pillBgSprite;
-        }
-        if (modePillBgSprite == null && hud.ModePillBgTex != null)
-        {
-            modePillBgSprite = ToSlicedSprite(hud.ModePillBgTex, 17);
-            if (modePillBg != null) modePillBg.sprite = modePillBgSprite;
-        }
-        if (modeActiveSprite == null && hud.ModePillActiveTex != null)
-        {
-            modeActiveSprite = ToSlicedSprite(hud.ModePillActiveTex, 13);
-            if (modeSliderImg != null) modeSliderImg.sprite = modeActiveSprite;
-        }
-        if (cancelPillSprite == null && hud.CacheCancelPillTex != null)
-        {
-            cancelPillSprite = ToSlicedSprite(hud.CacheCancelPillTex, 20);
-            if (cacheCancelBg != null) cacheCancelBg.sprite = cancelPillSprite;
-        }
-        if (confirmPillSprite == null && hud.CacheConfirmPillTex != null)
-        {
-            confirmPillSprite = ToSlicedSprite(hud.CacheConfirmPillTex, 20);
-            if (cacheConfirmBg != null) cacheConfirmBg.sprite = confirmPillSprite;
-        }
-        if (toastSprite == null && hud.SimplePillTex != null)
-        {
-            toastSprite = simplePillSprite;
-            if (toastBg != null) toastBg.sprite = toastSprite;
-        }
-        if (previewDiscardBg != null && previewDiscardBg.sprite == null && simplePillSprite != null)
-            previewDiscardBg.sprite = simplePillSprite;
-        if (previewSaveBg != null && previewSaveBg.sprite == null && modeActiveSprite != null)
-            previewSaveBg.sprite = modeActiveSprite;
-    }
-
     private void UpdateLiveHud()
     {
+        int lang = LanguageSwitcher.GlobalLanguageIndex;
+
         // 1. Language Pill
-        if (langPillGo != null) langPillGo.SetActive(hud.ShowLanguageButton);
-        if (hud.ShowLanguageButton)
+        if (langPillGo != null && langPillGo.activeSelf != hud.ShowLanguageButton)
+            langPillGo.SetActive(hud.ShowLanguageButton);
+        if (hud.ShowLanguageButton && lang != lastTopLang)
         {
             hud.GetLanguagePillInfo(out Texture2D flagTex, out string code);
             if (langFlagImg != null && flagTex != null) langFlagImg.texture = flagTex;
             if (langLabel != null) langLabel.text = code;
         }
 
-        // 2. Top-Right Action Buttons (Settings sticks to the right; optional buttons pack cleanly to its left)
+        // 2. Top-Right Action Buttons (recalculate packed offsets only when flags or language change)
         bool showCam = false;
 #if !UNITY_WEBGL
         showCam = hud.ShowCameraSwitchButton;
 #endif
-        int lang = LanguageSwitcher.GlobalLanguageIndex;
         bool isRec = hud.IsRecordingVideo;
         bool showSettingsBtn = !isRec;
         bool showDl = !isRec && !StartupAssetDownloader.AreAllModelsCached();
         bool showCamBtn = showCam && !isRec;
 
-        float rightOffsetX = 0f;
-        const float topBtnGap = 14f;
-
-        if (settingsBtnGo != null)
+        int layoutState = (showSettingsBtn ? 1 : 0) | (showDl ? 2 : 0) | (showCamBtn ? 4 : 0);
+        if (layoutState != lastLayoutState || lang != lastTopLang)
         {
-            settingsBtnGo.SetActive(showSettingsBtn);
-            if (showSettingsBtn)
+            lastLayoutState = layoutState;
+            float rightOffsetX = 0f;
+            const float topBtnGap = 14f;
+
+            if (settingsBtnGo != null)
             {
-                ((RectTransform)settingsBtnGo.transform).anchoredPosition = new Vector2(rightOffsetX, 0f);
-                rightOffsetX -= 84f + topBtnGap;
-                if (settingsBgImg != null && settingsBgImg.texture == null && hud.DownloadIconTex != null)
-                    settingsBgImg.texture = MakeCircleBtnBgTex(96);
-                if (settingsLabelText != null)
-                    settingsLabelText.text = lang == 1 ? "Settings" : (lang == 2 ? "Setelan" : "Setelan");
+                settingsBtnGo.SetActive(showSettingsBtn);
+                if (showSettingsBtn)
+                {
+                    ((RectTransform)settingsBtnGo.transform).anchoredPosition = new Vector2(rightOffsetX, 0f);
+                    rightOffsetX -= 84f + topBtnGap;
+                    if (settingsBgImg != null && settingsBgImg.texture == null)
+                        settingsBgImg.texture = MakeCircleBtnBgTex(96);
+                }
+            }
+
+            if (dlBtnGo != null)
+            {
+                dlBtnGo.SetActive(showDl);
+                if (showDl)
+                {
+                    ((RectTransform)dlBtnGo.transform).anchoredPosition = new Vector2(rightOffsetX, 0f);
+                    rightOffsetX -= 88f + topBtnGap;
+                    if (dlBtnImg != null && dlBtnImg.texture == null && hud.DownloadIconTex != null)
+                        dlBtnImg.texture = hud.DownloadIconTex;
+                }
+            }
+
+            if (camSwitchGo != null)
+            {
+                camSwitchGo.SetActive(showCamBtn);
+                if (showCamBtn)
+                {
+                    ((RectTransform)camSwitchGo.transform).anchoredPosition = new Vector2(rightOffsetX, 0f);
+                    if (camSwitchImg != null && camSwitchImg.texture == null && hud.CameraSwitchIconTex != null)
+                        camSwitchImg.texture = hud.CameraSwitchIconTex;
+                }
             }
         }
-
-        if (dlBtnGo != null)
-        {
-            dlBtnGo.SetActive(showDl);
-            if (showDl)
-            {
-                ((RectTransform)dlBtnGo.transform).anchoredPosition = new Vector2(rightOffsetX, 0f);
-                rightOffsetX -= 88f + topBtnGap;
-                if (dlBtnImg != null && dlBtnImg.texture == null && hud.DownloadIconTex != null)
-                    dlBtnImg.texture = hud.DownloadIconTex;
-                if (dlLabelText != null)
-                    dlLabelText.text = lang == 1 ? "Models" : (lang == 2 ? "Undhuh" : "Unduh");
-            }
-        }
-
-        if (camSwitchGo != null)
-        {
-            camSwitchGo.SetActive(showCamBtn);
-            if (showCamBtn)
-            {
-                ((RectTransform)camSwitchGo.transform).anchoredPosition = new Vector2(rightOffsetX, 0f);
-                if (camSwitchImg != null && camSwitchImg.texture == null && hud.CameraSwitchIconTex != null)
-                    camSwitchImg.texture = hud.CameraSwitchIconTex;
-                if (camLabelText != null)
-                    camLabelText.text = lang == 1 ? "Camera" : "Kamera";
-            }
-        }
+        lastTopLang = lang;
 
         // 3. Toast Banner
         if (toastGo != null)
         {
             bool hasToast = hud.ToastTimer > 0f && !string.IsNullOrEmpty(hud.ToastMessage);
-            toastGo.SetActive(hasToast);
-            if (hasToast && toastText != null) toastText.text = hud.ToastMessage;
+            if (toastGo.activeSelf != hasToast) toastGo.SetActive(hasToast);
+            if (hasToast && toastText != null && hud.ToastMessage != lastToastStr)
+            {
+                lastToastStr = hud.ToastMessage;
+                toastText.text = lastToastStr;
+            }
         }
 
         // 4. Center AR Reticle
         if (reticleImg != null)
         {
             if (reticleImg.texture == null && hud.ReticleTex != null) reticleImg.texture = hud.ReticleTex;
-            bool showRet = hud.ShowCenterReticle && hud.ReticleAlpha > 0.01f && !hud.IsRecordingVideo;
-            reticleImg.gameObject.SetActive(showRet);
-            if (showRet) reticleImg.color = new Color(1f, 1f, 1f, hud.ReticleAlpha);
+            bool showRet = hud.ShowCenterReticle && hud.ReticleAlpha > 0.01f && !isRec;
+            if (reticleImg.gameObject.activeSelf != showRet) reticleImg.gameObject.SetActive(showRet);
+            if (showRet && Mathf.Abs(hud.ReticleAlpha - lastReticleAlpha) > 0.002f)
+            {
+                lastReticleAlpha = hud.ReticleAlpha;
+                reticleImg.color = new Color(1f, 1f, 1f, lastReticleAlpha);
+            }
         }
 
-        // 5. Bottom Guidance Banner
+        // 5. Bottom Guidance Banner (with cardless Gallery onboarding nudge after 3.5s untracked)
+        bool tracked = hud.IsCardTracked;
+        if (!tracked && !isRec) untrackedElapsed += Time.unscaledDeltaTime;
+        else untrackedElapsed = 0f;
+
         if (bannerGo != null)
         {
-            bool tracked = hud.IsCardTracked;
-            bool showBan = hud.ShowTrackingHint && (tracked || hud.HintAlpha > 0.01f) && !hud.IsRecordingVideo;
-            bannerGo.SetActive(showBan);
+            bool showBan = hud.ShowTrackingHint && (tracked || hud.HintAlpha > 0.01f) && !isRec;
+            if (bannerGo.activeSelf != showBan) bannerGo.SetActive(showBan);
             if (showBan)
             {
-                bannerGroup.alpha = tracked ? 1f : hud.HintAlpha;
-                if (tracked)
+                float targetBanAlpha = tracked ? 1f : hud.HintAlpha;
+                if (Mathf.Abs(targetBanAlpha - lastBannerAlpha) > 0.002f)
                 {
-                    bannerText.text = hud.CurrentTrackedName;
-                    bannerText.color = Gold;
-                    bannerText.fontStyle = FontStyles.Bold;
+                    lastBannerAlpha = targetBanAlpha;
+                    bannerGroup.alpha = targetBanAlpha;
                 }
-                else
+                int variant = tracked ? 0 : (untrackedElapsed >= 3.5f ? 2 : 1);
+                if (bannerBtn != null) bannerBtn.interactable = variant == 2;
+
+                if (variant != lastBannerVariant || lang != lastBannerLang ||
+                    (tracked && hud.CurrentTrackedName != lastTrackedName) || tracked != lastWasTracked)
                 {
-                    int l = LanguageSwitcher.GlobalLanguageIndex;
-                    bannerText.text = l == 1
-                        ? "Point camera at Wayang card"
-                        : (l == 2 ? "Arahna kamera marang kertu Wayang" : "Arahkan kamera ke kartu Wayang");
-                    bannerText.color = HintIvory;
-                    bannerText.fontStyle = FontStyles.Normal;
+                    lastBannerVariant = variant;
+                    lastBannerLang = lang;
+                    lastWasTracked = tracked;
+                    lastTrackedName = hud.CurrentTrackedName;
+
+                    if (tracked)
+                    {
+                        bannerText.text = hud.CurrentTrackedName;
+                        bannerText.color = Gold;
+                        bannerText.fontStyle = FontStyles.Bold;
+                    }
+                    else if (variant == 2)
+                    {
+                        bannerText.text = lang == 1
+                            ? "No card? Open Gallery  •  2 cards = Duel"
+                            : (lang == 2 ? "Tanpa kertu? Bukak Galeri  •  2 kertu = Tandhing" : "Tanpa kartu? Buka Galeri  •  2 kartu = Duel");
+                        bannerText.color = SoftGold;
+                        bannerText.fontStyle = FontStyles.Normal;
+                    }
+                    else
+                    {
+                        bannerText.text = lang == 1
+                            ? "Point camera at Wayang card"
+                            : (lang == 2 ? "Arahna kamera marang kertu Wayang" : "Arahkan kamera ke kartu Wayang");
+                        bannerText.color = HintIvory;
+                        bannerText.fontStyle = FontStyles.Normal;
+                    }
                 }
             }
         }
 
-        // 6. Gallery Button + Shutter + Swap Camera (Zappar only) + Recording Duration + Mode Pill
+        // 6. Gallery + Shutter + Swap Camera (Zappar only) + Recording Duration + Mode Pill
         if (galleryBtnGo != null)
         {
-            galleryBtnGo.SetActive(!hud.IsRecordingVideo);
-            if (galleryBgImg != null && galleryBgImg.texture == null)
-                galleryBgImg.texture = MakeCircleBtnBgTex(96);
-            if (galleryLabelText != null)
-                galleryLabelText.text = LanguageSwitcher.GlobalLanguageIndex == 1 ? "Gallery" : "Galeri";
+            bool showGal = !isRec;
+            if (galleryBtnGo.activeSelf != showGal) galleryBtnGo.SetActive(showGal);
         }
         if (swapCamBtnGo != null)
         {
-            swapCamBtnGo.SetActive(hud.IsZapparScene && !hud.IsRecordingVideo);
-            if (swapCamBgImg != null && swapCamBgImg.texture == null)
-                swapCamBgImg.texture = MakeCircleBtnBgTex(96);
-            if (swapCamIconImg != null && swapCamIconImg.texture == null)
-                swapCamIconImg.texture = MakeCameraSwapIconTex(64);
+            bool showSwap = hud.IsZapparScene && !isRec;
+            if (swapCamBtnGo.activeSelf != showSwap) swapCamBtnGo.SetActive(showSwap);
         }
-        if (shutterGo != null) shutterGo.SetActive(hud.ShowSnapshotButton);
+        if (shutterGo != null && shutterGo.activeSelf != hud.ShowSnapshotButton)
+            shutterGo.SetActive(hud.ShowSnapshotButton);
+
         if (hud.ShowSnapshotButton)
         {
             float targetT = (hud.CurrentCaptureMode == ARGuidanceHUD.CaptureMode.Photo) ? 0f : 1f;
@@ -417,69 +523,91 @@ public class ARGuidanceHUD_UGUI : MonoBehaviour
 
             if (shutterImg != null && shutterCoreImg != null)
             {
-                if (hud.IsRecordingVideo)
+                int recState = isRec ? 1 : 0;
+                if (isRec)
                 {
-                    shutterImg.texture = hud.VideoStopIconTex;
-                    shutterImg.enabled = true;
-                    shutterCoreImg.enabled = false;
+                    if (lastShutterRecState != recState)
+                    {
+                        lastShutterRecState = recState;
+                        shutterImg.texture = hud.VideoStopIconTex;
+                        shutterImg.enabled = true;
+                        shutterCoreImg.enabled = false;
+                    }
                 }
                 else
                 {
-                    shutterImg.texture = MakeShutterRingTex(96);
-                    shutterImg.enabled = true;
-                    shutterCoreImg.enabled = true;
-                    shutterCoreImg.color = Color.Lerp(Color.white, new Color(0.90f, 0.16f, 0.16f, 1f), eased);
+                    if (lastShutterRecState != recState || Mathf.Abs(eased - lastShutterColorEased) > 0.002f)
+                    {
+                        lastShutterRecState = recState;
+                        lastShutterColorEased = eased;
+                        shutterImg.texture = MakeShutterRingTex(96);
+                        shutterImg.enabled = true;
+                        shutterCoreImg.enabled = true;
+                        shutterCoreImg.color = Color.Lerp(Color.white, new Color(0.90f, 0.16f, 0.16f, 1f), eased);
+                    }
                 }
             }
 
             if (recDurationGo != null)
             {
-                recDurationGo.SetActive(hud.IsRecordingVideo);
-                if (hud.IsRecordingVideo && recDurationText != null)
+                if (recDurationGo.activeSelf != isRec)
                 {
-                    float elapsed = Mathf.Max(0f, Time.realtimeSinceStartup - hud.VideoRecordStartTime);
-                    int mins = Mathf.FloorToInt(elapsed / 60f);
-                    int secs = Mathf.FloorToInt(elapsed % 60f);
-                    recDurationText.text = $"{mins:00}:{secs:00}";
+                    recDurationGo.SetActive(isRec);
+                    lastRecSecond = -1;
+                }
+                if (isRec && recDurationText != null)
+                {
+                    int wholeSecs = Mathf.FloorToInt(Mathf.Max(0f, Time.realtimeSinceStartup - hud.VideoRecordStartTime));
+                    if (wholeSecs != lastRecSecond)
+                    {
+                        lastRecSecond = wholeSecs;
+                        recDurationText.text = $"{wholeSecs / 60:00}:{wholeSecs % 60:00}";
+                    }
                 }
             }
 
             if (modePillGo != null)
             {
-                modePillGo.SetActive(!hud.IsRecordingVideo);
+                bool showPill = !isRec;
+                if (modePillGo.activeSelf != showPill) modePillGo.SetActive(showPill);
 
-                if (modeSliderRt != null)
+                if (showPill && (Mathf.Abs(eased - lastSliderEased) > 0.001f || lang != lastModeLang))
                 {
-                    modeSliderRt.anchorMin = new Vector2(Mathf.Lerp(0.02f, 0.50f, eased), 0.09f);
-                    modeSliderRt.anchorMax = new Vector2(Mathf.Lerp(0.50f, 0.98f, eased), 0.91f);
-                    modeSliderRt.offsetMin = Vector2.zero;
-                    modeSliderRt.offsetMax = Vector2.zero;
-                }
+                    lastSliderEased = eased;
+                    lastModeLang = lang;
+                    if (modeSliderRt != null)
+                    {
+                        modeSliderRt.anchorMin = new Vector2(Mathf.Lerp(0.02f, 0.50f, eased), 0.09f);
+                        modeSliderRt.anchorMax = new Vector2(Mathf.Lerp(0.50f, 0.98f, eased), 0.91f);
+                        modeSliderRt.offsetMin = Vector2.zero;
+                        modeSliderRt.offsetMax = Vector2.zero;
+                    }
 
-                Color inactiveCol = new Color(0.78f, 0.74f, 0.68f, 1f);
-                int l = LanguageSwitcher.GlobalLanguageIndex;
-                if (fotoTabText != null)
-                {
-                    fotoTabText.text = l == 1 ? "Photo" : "Foto";
-                    fotoTabText.color = Color.Lerp(Color.white, inactiveCol, eased);
-                }
-                if (videoTabText != null)
-                {
-                    videoTabText.color = Color.Lerp(inactiveCol, Color.white, eased);
+                    Color activeInk = WayangKelirUI.DrawerTeak;
+                    Color inactiveInk = MutedParchment;
+                    if (fotoTabText != null)
+                    {
+                        fotoTabText.text = lang == 1 ? "Photo" : "Foto";
+                        fotoTabText.color = Color.Lerp(activeInk, inactiveInk, eased);
+                    }
+                    if (videoTabText != null)
+                    {
+                        videoTabText.color = Color.Lerp(inactiveInk, activeInk, eased);
+                    }
                 }
             }
         }
         else
         {
-            if (recDurationGo != null) recDurationGo.SetActive(false);
-            if (modePillGo != null) modePillGo.SetActive(false);
+            if (recDurationGo != null && recDurationGo.activeSelf) recDurationGo.SetActive(false);
+            if (modePillGo != null && modePillGo.activeSelf) modePillGo.SetActive(false);
         }
     }
 
     private void UpdatePreviewOverlay(bool isPhoto)
     {
         if (previewOverlayGo == null) return;
-        previewOverlayGo.SetActive(true);
+        if (!previewOverlayGo.activeSelf) previewOverlayGo.SetActive(true);
 
         int l = LanguageSwitcher.GlobalLanguageIndex;
         Texture2D tex = isPhoto ? hud.PendingScreenshotTex : hud.PendingVideoThumbTex;
@@ -488,34 +616,116 @@ public class ARGuidanceHUD_UGUI : MonoBehaviour
             int frameIdx = Mathf.FloorToInt(Time.realtimeSinceStartup * 5f) % hud.PendingVideoGifFrames.Count;
             tex = hud.PendingVideoGifFrames[frameIdx];
         }
-        previewShotImg.gameObject.SetActive(true);
-        previewShotImg.texture = tex;
-        previewShotImg.uvRect = new Rect(0f, 0f, 1f, 1f);
-        AspectRatioFitter arf = previewShotImg.GetComponent<AspectRatioFitter>();
-        if (arf != null && tex != null && tex.height > 0)
-            arf.aspectRatio = (float)tex.width / tex.height;
-        previewInfoText.gameObject.SetActive(false);
 
-        if (isPhoto)
+        string fileName = isPhoto
+            ? (!string.IsNullOrEmpty(hud.PendingScreenshotFileName) ? hud.PendingScreenshotFileName : "WayangAR_Capture.png")
+            : (!string.IsNullOrEmpty(hud.PendingVideoFileName) ? hud.PendingVideoFileName : "WayangAR_Video.mp4");
+        int byteCount = isPhoto ? hud.PendingScreenshotByteCount : 0;
+
+        bool texChanged = tex != lastPreviewTex || fileName != cachedPreviewFileName || byteCount != cachedPreviewBytes;
+
+        if (texChanged)
         {
-            previewTitleText.text = l == 1 ? "Save this photo to Gallery?" : (l == 2 ? "Simpen foto iki ing Galeri?" : "Simpan foto ini ke Galeri?");
-            previewDiscardText.text = l == 1 ? "Discard" : "Batal";
-            previewSaveText.text = l == 1 ? "Save" : (l == 2 ? "Simpen" : "Simpan");
+            lastPreviewTex = tex;
+            cachedPreviewFileName = fileName;
+            cachedPreviewBytes = byteCount;
+
+            previewShotImg.gameObject.SetActive(true);
+            previewShotImg.texture = tex;
+            previewShotImg.uvRect = new Rect(0f, 0f, 1f, 1f);
+            AspectRatioFitter arf = previewShotImg.GetComponent<AspectRatioFitter>();
+            if (arf != null && tex != null && tex.height > 0)
+                arf.aspectRatio = (float)tex.width / tex.height;
+
+            string dimText = tex != null ? $"{tex.width} \u00d7 {tex.height}" : (isPhoto ? "PNG" : "VIDEO");
+            if (previewSpecFileText != null) previewSpecFileText.text = fileName;
+            if (previewSpecResText != null) previewSpecResText.text = dimText;
+            if (previewDetFileVal != null) previewDetFileVal.text = fileName;
+            if (previewDetResVal != null) previewDetResVal.text = tex != null ? $"{tex.width} \u00d7 {tex.height} px" : "-";
+            if (previewDetSizeVal != null)
+            {
+                string fmt = isPhoto ? "PNG" : (fileName.EndsWith(".webm", System.StringComparison.OrdinalIgnoreCase) ? "WebM" : "MP4");
+                string sizeStr = byteCount > 0 ? FormatByteSize(byteCount) : "";
+                previewDetSizeVal.text = string.IsNullOrEmpty(sizeStr) ? fmt : $"{fmt} \u00b7 {sizeStr}";
+            }
         }
-        else
+        if (previewInfoText != null && previewInfoText.gameObject.activeSelf)
+            previewInfoText.gameObject.SetActive(false);
+
+        if (l != lastPreviewLang || isPhoto != lastPreviewIsPhoto || previewActiveTab != lastPreviewTab)
         {
-            previewTitleText.text = l == 1 ? "Save this video to Gallery?" : (l == 2 ? "Simpen video iki ing Galeri?" : "Simpan video ini ke Galeri?");
-            previewDiscardText.text = l == 1 ? "Discard" : "Batal";
-            previewSaveText.text = l == 1 ? "Save" : (l == 2 ? "Simpen" : "Simpan");
+            lastPreviewLang = l;
+            lastPreviewIsPhoto = isPhoto;
+            lastPreviewTab = previewActiveTab;
+
+            if (isPhoto)
+            {
+                previewTitleText.text = l == 1 ? "Save Photo" : (l == 2 ? "Simpen Foto" : "Simpan Foto");
+                if (previewTabExportText != null)
+                    previewTabExportText.text = l == 1 ? "Export Photo" : "Ekspor Foto";
+                if (previewSaveText != null)
+                    previewSaveText.text = l == 1 ? "Save Photo" : (l == 2 ? "Simpen Foto" : "Simpan Foto");
+            }
+            else
+            {
+                previewTitleText.text = l == 1 ? "Save Video" : (l == 2 ? "Simpen Video" : "Simpan Video");
+                if (previewTabExportText != null)
+                    previewTabExportText.text = l == 1 ? "Export Video" : "Ekspor Video";
+                if (previewSaveText != null)
+                    previewSaveText.text = l == 1 ? "Save Video" : (l == 2 ? "Simpen Video" : "Simpan Video");
+            }
+
+            if (previewTabDetailsText != null)
+                previewTabDetailsText.text = l == 1 ? "File Details" : (l == 2 ? "Rincian Berkas" : "Detail Berkas");
+            if (previewDiscardText != null)
+                previewDiscardText.text = l == 1 ? "Cancel" : "Batal";
+
+            if (previewDetFileLbl != null) previewDetFileLbl.text = l == 1 ? "Filename" : (l == 2 ? "Jeneng Berkas" : "Nama Berkas");
+            if (previewDetResLbl != null) previewDetResLbl.text = l == 1 ? "Dimensions" : "Dimensi";
+            if (previewDetSizeLbl != null) previewDetSizeLbl.text = l == 1 ? "Format & Size" : (l == 2 ? "Format & Ukuran" : "Format & Ukuran");
+            if (previewDetDestLbl != null) previewDetDestLbl.text = l == 1 ? "Destination" : (l == 2 ? "Tujuan Simpen" : "Tujuan Simpan");
+            if (previewDetDestVal != null)
+            {
+#if UNITY_WEBGL && !UNITY_EDITOR
+                previewDetDestVal.text = l == 1 ? "Browser Share / Download" : "Bagikan / Unduh Browser";
+#elif UNITY_ANDROID && !UNITY_EDITOR
+                previewDetDestVal.text = l == 1 ? "Device Gallery" : "Galeri Perangkat";
+#else
+                previewDetDestVal.text = "Pictures / WayangAR";
+#endif
+            }
+
+            bool exportActive = previewActiveTab == 0;
+            if (previewExportPanelGo != null) previewExportPanelGo.SetActive(exportActive);
+            if (previewDetailsPanelGo != null) previewDetailsPanelGo.SetActive(!exportActive);
+
+            if (previewTabExportText != null)
+            {
+                previewTabExportText.color = exportActive ? Ivory : MutedParchment;
+                previewTabExportText.fontStyle = exportActive ? FontStyles.Bold : FontStyles.Normal;
+            }
+            if (previewTabDetailsText != null)
+            {
+                previewTabDetailsText.color = !exportActive ? Ivory : MutedParchment;
+                previewTabDetailsText.fontStyle = !exportActive ? FontStyles.Bold : FontStyles.Normal;
+            }
+            if (previewTabUnderlineRt != null)
+            {
+                previewTabUnderlineRt.anchorMin = exportActive ? new Vector2(0f, 0f) : new Vector2(0.5f, 0f);
+                previewTabUnderlineRt.anchorMax = exportActive ? new Vector2(0.5f, 0f) : new Vector2(1f, 0f);
+            }
         }
     }
 
     private void UpdateCacheConfirmOverlay()
     {
         if (cacheConfirmGo == null) return;
-        cacheConfirmGo.SetActive(true);
+        if (!cacheConfirmGo.activeSelf) cacheConfirmGo.SetActive(true);
 
         int l = LanguageSwitcher.GlobalLanguageIndex;
+        if (l == lastCacheLang) return;
+        lastCacheLang = l;
+
         cacheTitleText.text = l == 1 ? "Clear Model Cache?" : (l == 2 ? "Busak Cache Model?" : "Hapus Cache Model?");
         cacheBodyText.text = l == 1
             ? "3D models will be re-downloaded."
@@ -527,9 +737,23 @@ public class ARGuidanceHUD_UGUI : MonoBehaviour
     private void UpdateSettingsOverlay()
     {
         if (settingsOverlayGo == null) return;
-        settingsOverlayGo.SetActive(true);
+        if (!settingsOverlayGo.activeSelf) settingsOverlayGo.SetActive(true);
 
         int l = LanguageSwitcher.GlobalLanguageIndex;
+        bool on = hud.HideExtraCardUI;
+        int fpsPreset = ARAppOptimizer.GetSavedFpsCap();
+        int cached = 0;
+        bool showCacheRow = false;
+#if !UNITY_WEBGL || UNITY_EDITOR
+        cached = StartupAssetDownloader.GetCachedModelCount();
+        showCacheRow = cached > 0;
+#endif
+        bool landscape = Screen.width > Screen.height * 1.05f;
+        int fpsKey = fpsPreset == 30 ? 0 : (fpsPreset == 60 ? 1 : 2);
+        int key = l + (on ? 8 : 0) + (showCacheRow ? 16 : 0) + (landscape ? 32 : 0) + (fpsKey * 64) + (cached * 256);
+        if (key == lastSettingsKey) return;
+        lastSettingsKey = key;
+
         settingsTitleText.text = l == 1 ? "Settings" : (l == 2 ? "Setelan" : "Pengaturan");
 
         settingsToggleLabel.text = l == 1
@@ -538,9 +762,10 @@ public class ARGuidanceHUD_UGUI : MonoBehaviour
         settingsToggleSub.text = l == 1
             ? "Keep only 3D card & Wayang model"
             : (l == 2 ? "Sisakake kertu 3D & modhèl Wayang" : "Sisakan kartu 3D & model Wayang saja");
-        bool on = hud.HideExtraCardUI;
-        settingsToggleState.text = on ? "ON" : "OFF";
-        settingsToggleState.color = on ? new Color(0.42f, 0.90f, 0.48f, 1f) : new Color(0.65f, 0.60f, 0.55f, 1f);
+        settingsToggleState.text = on
+            ? (l == 1 ? "ON" : (l == 2 ? "Urip" : "Aktif"))
+            : (l == 1 ? "OFF" : (l == 2 ? "Paten" : "Mati"));
+        settingsToggleState.color = on ? Gold : MutedParchment;
 
         settingsLangLabel.text = l == 1 ? "Language" : (l == 2 ? "Basa" : "Bahasa");
         settingsLangSub.text = l == 1
@@ -548,26 +773,66 @@ public class ARGuidanceHUD_UGUI : MonoBehaviour
             : (l == 2 ? "Tutul kangge ganti basa" : "Ketuk untuk ganti bahasa");
         settingsLangValue.text = l == 1 ? "EN" : (l == 2 ? "JV" : "ID");
 
-        bool showCacheRow = false;
-#if !UNITY_WEBGL || UNITY_EDITOR
-        showCacheRow = StartupAssetDownloader.GetCachedModelCount() > 0;
-#endif
+        settingsFpsLabel.text = l == 1 ? "FPS Cap" : (l == 2 ? "Wates FPS" : "Batas FPS");
+        settingsFpsSub.text = l == 1
+            ? "Tap to switch 30, 60, or Max FPS"
+            : (l == 2 ? "Tutul kanggo pilih 30, 60, utawa Maks" : "Ketuk untuk pilih 30, 60, atau Maks");
+        settingsFpsValue.text = fpsPreset == 0
+            ? (l == 1 ? "Max" : "Maks")
+            : $"{fpsPreset} FPS";
+        settingsFpsValue.color = fpsPreset == 30 ? MutedParchment : Gold;
+
+        // Orientation-aware spacing so all rows fit cleanly without overflow
+        float rowH = landscape ? 72f : 92f;
+        float topRuleY = landscape ? -60f : -74f;
+        float r1Y = topRuleY - 4f;
+        float mid1Y = r1Y - rowH - 2f;
+        float r2Y = mid1Y - 4f;
+        float mid2Y = r2Y - rowH - 2f;
+        float r3Y = mid2Y - 4f;
+        float mid3Y = r3Y - rowH - 2f;
+        float r4Y = mid3Y - 4f;
+
+        if (settingsTitleRt != null)
+        {
+            settingsTitleRt.anchoredPosition = new Vector2(0f, landscape ? -10f : -16f);
+            settingsTitleRt.sizeDelta = new Vector2(-48f, landscape ? 44f : 52f);
+        }
+        if (settingsTopRuleRt != null) settingsTopRuleRt.anchoredPosition = new Vector2(0f, topRuleY);
+        if (settingsRow1Rt != null) { settingsRow1Rt.anchoredPosition = new Vector2(0f, r1Y); settingsRow1Rt.sizeDelta = new Vector2(-40f, rowH); }
+        if (settingsRule1Rt != null) settingsRule1Rt.anchoredPosition = new Vector2(0f, mid1Y);
+        if (settingsRow2Rt != null) { settingsRow2Rt.anchoredPosition = new Vector2(0f, r2Y); settingsRow2Rt.sizeDelta = new Vector2(-40f, rowH); }
+        if (settingsRule2Rt != null) settingsRule2Rt.anchoredPosition = new Vector2(0f, mid2Y);
+        if (settingsRow3Rt != null) { settingsRow3Rt.anchoredPosition = new Vector2(0f, r3Y); settingsRow3Rt.sizeDelta = new Vector2(-40f, rowH); }
+        if (settingsRule3Rt != null) settingsRule3Rt.anchoredPosition = new Vector2(0f, mid3Y);
+        if (settingsRow4Rt != null) { settingsRow4Rt.anchoredPosition = new Vector2(0f, r4Y); settingsRow4Rt.sizeDelta = new Vector2(-40f, rowH); }
+        if (settingsCloseRt != null)
+        {
+            settingsCloseRt.anchoredPosition = new Vector2(0f, landscape ? 18f : 22f);
+            settingsCloseRt.sizeDelta = new Vector2(220f, landscape ? 54f : 62f);
+        }
+
         if (settingsCacheRowGo != null)
         {
             settingsCacheRowGo.SetActive(showCacheRow);
+            if (settingsCacheRuleGo != null) settingsCacheRuleGo.SetActive(showCacheRow);
             if (settingsCardRt != null)
-                settingsCardRt.sizeDelta = new Vector2(500f, showCacheRow ? 560f : 448f);
+            {
+                float cardW = landscape ? 580f : 500f;
+                float cardH = landscape ? (showCacheRow ? 462f : 388f) : (showCacheRow ? 566f : 468f);
+                settingsCardRt.sizeDelta = new Vector2(cardW, cardH);
+            }
             if (showCacheRow)
             {
-                int cached = StartupAssetDownloader.GetCachedModelCount();
                 int total = StartupAssetDownloader.AllModels.Length;
                 settingsCacheLabel.text = l == 1 ? "Model Cache" : (l == 2 ? "Cache Modhèl" : "Cache Model");
                 settingsCacheSub.text = l == 1 ? "Tap to free local 3D storage" : (l == 2 ? "Tutul kanggo mbusak cache 3D" : "Ketuk untuk hapus penyimpanan 3D");
-                settingsCacheValue.text = $"{cached}/{total}";
+                string clearWord = l == 1 ? "Clear" : (l == 2 ? "Busak" : "Hapus");
+                settingsCacheValue.text = $"{cached}/{total} • {clearWord}";
             }
         }
 
-        settingsCloseText.text = l == 1 ? "Close" : (l == 2 ? "Tutup" : "Tutup");
+        settingsCloseText.text = l == 1 ? "Close" : "Tutup";
     }
 
     private void BuildCanvas()
@@ -579,14 +844,13 @@ public class ARGuidanceHUD_UGUI : MonoBehaviour
         canvas.renderMode = RenderMode.ScreenSpaceOverlay;
         canvas.sortingOrder = 10;
 
-        CanvasScaler scaler = canvasGo.AddComponent<CanvasScaler>();
+        scaler = canvasGo.AddComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
         scaler.referenceResolution = new Vector2(574f, 1020f);
-        scaler.matchWidthOrHeight = 0.5f;
+        scaler.matchWidthOrHeight = 0.25f;
 
         canvasGo.AddComponent<GraphicRaycaster>();
 
-        // Live HUD Container
         GameObject liveGo = CreateRect("LiveHUD", canvasGo.transform, Vector2.zero, Vector2.one,
             new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
         liveGo.AddComponent<SafeAreaFitter>();
@@ -597,7 +861,6 @@ public class ARGuidanceHUD_UGUI : MonoBehaviour
         BuildToast(liveGo.transform);
         BuildBottomDock(liveGo.transform);
 
-        // Overlays
         BuildPreviewOverlay(canvasGo.transform);
         BuildCacheConfirmOverlay(canvasGo.transform);
         BuildSettingsOverlay(canvasGo.transform);
@@ -608,6 +871,8 @@ public class ARGuidanceHUD_UGUI : MonoBehaviour
         flashOverlayImg.color = Color.clear;
         flashOverlayImg.raycastTarget = false;
         flashGo.SetActive(false);
+
+        ApplyOrientationLayout(true);
     }
 
     private void BuildReticle(Transform parent)
@@ -623,9 +888,10 @@ public class ARGuidanceHUD_UGUI : MonoBehaviour
         GameObject topBar = CreateRect("TopBar", parent, new Vector2(0f, 1f), new Vector2(1f, 1f),
             new Vector2(0.5f, 1f), new Vector2(0f, -32f), new Vector2(-48f, 96f));
 
-        // Left: Language Pill (Flag + Code)
-        langPillGo = CreateSlicedPill("LanguagePill", topBar.transform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
-            new Vector2(0f, 0.5f), Vector2.zero, new Vector2(180f, 84f), () => hud.TriggerLanguageButton(), out langPillBg);
+        // Left: Language Pill
+        langPillGo = CreateKelirControl("LanguagePill", topBar.transform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
+            new Vector2(0f, 0.5f), Vector2.zero, new Vector2(180f, 84f),
+            WayangKelirUI.DrawerTeak, WayangKelirUI.BrassHairline, () => hud.TriggerLanguageButton(), out _, true);
 
         GameObject flagGo = CreateRect("FlagIcon", langPillGo.transform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
             new Vector2(0f, 0.5f), new Vector2(22f, 0f), new Vector2(66f, 44f));
@@ -636,10 +902,11 @@ public class ARGuidanceHUD_UGUI : MonoBehaviour
         RectTransform lblRt = langLabel.GetComponent<RectTransform>();
         lblRt.offsetMin = new Vector2(80f, 0f);
 
-        // Top-Right: Settings Circle Button with Cog Icon (anchored flush to right edge)
+        // Top-Right: Settings Circle Button with Cog Icon
         settingsBtnGo = CreateRect("SettingsButton", topBar.transform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f),
             new Vector2(1f, 0.5f), Vector2.zero, new Vector2(84f, 84f));
         settingsBgImg = settingsBtnGo.AddComponent<RawImage>();
+        settingsBgImg.texture = MakeCircleBtnBgTex(96);
         Button setBtn = settingsBtnGo.AddComponent<Button>();
         ApplyTapFeedback(setBtn);
         setBtn.onClick.AddListener(() =>
@@ -652,9 +919,8 @@ public class ARGuidanceHUD_UGUI : MonoBehaviour
         settingsCogImg = cogGo.AddComponent<RawImage>();
         settingsCogImg.texture = MakeCogIconTex(64);
         settingsCogImg.raycastTarget = false;
-        settingsLabelText = CreateIconSubLabel("SettingsLbl", settingsBtnGo.transform, "Setelan");
 
-        // Top-Right: Download Button (shown to the left of Settings only when models are missing & not recording)
+        // Top-Right: Download Button
         dlBtnGo = CreateRect("DownloadButton", topBar.transform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f),
             new Vector2(1f, 0.5f), new Vector2(-98f, 0f), new Vector2(88f, 88f));
         dlBtnImg = dlBtnGo.AddComponent<RawImage>();
@@ -665,22 +931,21 @@ public class ARGuidanceHUD_UGUI : MonoBehaviour
             if (ARAudioManager.Instance != null) ARAudioManager.Instance.PlayButtonClick();
             if (StartupAssetDownloader.Instance != null) StartupAssetDownloader.Instance.OpenPrompt();
         });
-        dlLabelText = CreateIconSubLabel("DownloadLbl", dlBtnGo.transform, "Unduh");
 
-        // Optional Camera Switch Button (to the left of Settings when enabled on mobile)
+        // Optional Camera Switch Button (top-right when legacy flag enabled)
         camSwitchGo = CreateRect("CameraSwitchButton", topBar.transform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f),
             new Vector2(1f, 0.5f), new Vector2(-200f, 0f), new Vector2(84f, 84f));
         camSwitchImg = camSwitchGo.AddComponent<RawImage>();
         Button camBtn = camSwitchGo.AddComponent<Button>();
         ApplyTapFeedback(camBtn);
         camBtn.onClick.AddListener(() => hud.SwitchCameraFacing());
-        camLabelText = CreateIconSubLabel("CamLbl", camSwitchGo.transform, "Kamera");
     }
 
     private void BuildToast(Transform parent)
     {
-        toastGo = CreateSlicedPill("ToastBanner", parent, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-            new Vector2(0.5f, 1f), new Vector2(0f, -142f), new Vector2(460f, 62f), null, out toastBg);
+        toastGo = WayangKelirUI.CreateFramedPlate("ToastBanner", parent, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+            new Vector2(0.5f, 1f), new Vector2(0f, -142f), new Vector2(460f, 62f),
+            WayangKelirUI.DrawerTeak, WayangKelirUI.BrassAccent, out _, out _, true);
         toastText = CreateLabel("ToastText", toastGo.transform, "", 24f, FontStyles.Bold, SoftGold);
         toastGo.SetActive(false);
     }
@@ -689,14 +954,24 @@ public class ARGuidanceHUD_UGUI : MonoBehaviour
     {
         GameObject dock = CreateRect("BottomDock", parent, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
             new Vector2(0.5f, 0f), new Vector2(0f, 20f), new Vector2(510f, 320f));
+        dockRt = dock.GetComponent<RectTransform>();
 
-        // Guidance Banner
-        bannerGo = CreateSlicedPill("GuidanceBanner", dock.transform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-            new Vector2(0.5f, 1f), new Vector2(0f, 0f), new Vector2(490f, 64f), null, out bannerBg);
+        // Guidance Banner (tappable cardless Gallery recovery when untracked idle nudge appears)
+        bannerGo = CreateKelirControl("GuidanceBanner", dock.transform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+            new Vector2(0.5f, 1f), Vector2.zero, new Vector2(490f, 64f),
+            WayangKelirUI.DrawerTeak, WayangKelirUI.BrassHairline, () =>
+            {
+                if (hud != null && !hud.IsCardTracked && !hud.IsRecordingVideo)
+                {
+                    if (ARAudioManager.Instance != null) ARAudioManager.Instance.PlayButtonClick();
+                    WayangCardGallery.Instance.Open(null);
+                }
+            }, out bannerBtn, true);
+        bannerBtn.interactable = false;
         bannerGroup = bannerGo.AddComponent<CanvasGroup>();
         bannerText = CreateLabel("BannerText", bannerGo.transform, "Arahkan kamera ke kartu Wayang", 22f, FontStyles.Normal, HintIvory);
 
-        // Shutter Button (outer ring + inner white/red fading core)
+        // Shutter Button
         shutterGo = CreateRect("ShutterButton", dock.transform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
             new Vector2(0.5f, 0f), new Vector2(0f, 92f), new Vector2(138f, 138f));
         shutterImg = shutterGo.AddComponent<RawImage>();
@@ -713,7 +988,7 @@ public class ARGuidanceHUD_UGUI : MonoBehaviour
             else hud.ToggleVideoRecording();
         });
 
-        // 3D Card Gallery Button (to the left of Shutter in bottom dock)
+        // 3D Card Gallery Button (preserved circular design)
         galleryBtnGo = CreateRect("GalleryButton", dock.transform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
             new Vector2(0.5f, 0.5f), new Vector2(-166f, 161f), new Vector2(88f, 88f));
         galleryBgImg = galleryBtnGo.AddComponent<RawImage>();
@@ -730,15 +1005,8 @@ public class ARGuidanceHUD_UGUI : MonoBehaviour
         galleryIconImg = galIconGo.AddComponent<RawImage>();
         galleryIconImg.texture = WayangCardGallery.GetGalleryIconTexture();
         galleryIconImg.raycastTarget = false;
-        galleryLabelText = CreateLabel("GalleryLbl", galleryBtnGo.transform, "Galeri", 18f, FontStyles.Bold, SoftGold);
-        RectTransform glRt = galleryLabelText.GetComponent<RectTransform>();
-        glRt.anchorMin = new Vector2(0.5f, 0f);
-        glRt.anchorMax = new Vector2(0.5f, 0f);
-        glRt.pivot = new Vector2(0.5f, 1f);
-        glRt.anchoredPosition = new Vector2(0f, -6f);
-        glRt.sizeDelta = new Vector2(110f, 26f);
 
-        // Swap Camera Button (to the right of Shutter in bottom dock, ZapparARScene only)
+        // Swap Camera Button (ZapparARScene only, icon-only per preference)
         swapCamBtnGo = CreateRect("SwapCameraButton", dock.transform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
             new Vector2(0.5f, 0.5f), new Vector2(166f, 161f), new Vector2(88f, 88f));
         swapCamBgImg = swapCamBtnGo.AddComponent<RawImage>();
@@ -757,15 +1025,17 @@ public class ARGuidanceHUD_UGUI : MonoBehaviour
         swapCamIconImg.raycastTarget = false;
         swapCamBtnGo.SetActive(hud != null && hud.IsZapparScene);
 
-        // Recording Duration Pill (only MM:SS above shutter)
-        recDurationGo = CreateSlicedPill("RecordingDuration", dock.transform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-            new Vector2(0.5f, 0f), new Vector2(0f, 246f), new Vector2(150f, 58f), null, out recDurBg);
-        recDurationText = CreateLabel("DurationText", recDurationGo.transform, "00:00", 28f, FontStyles.Bold, Color.white);
+        // Recording Duration Pill
+        recDurationGo = WayangKelirUI.CreateFramedPlate("RecordingDuration", dock.transform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+            new Vector2(0.5f, 0f), new Vector2(0f, 246f), new Vector2(150f, 58f),
+            WayangKelirUI.DrawerTeak, WayangKelirUI.BrassHairline, out _, out _, true);
+        recDurationText = CreateLabel("DurationText", recDurationGo.transform, "00:00", 28f, FontStyles.Bold, Ivory);
         recDurationGo.SetActive(false);
 
-        // Mode Pill [ Foto | Video ]
-        modePillGo = CreateSlicedPill("ModePill", dock.transform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-            new Vector2(0.5f, 0f), new Vector2(0f, 8f), new Vector2(290f, 68f), null, out modePillBg);
+        // Mode Pill [ Foto | Video ] with BrassAccent active slider
+        modePillGo = WayangKelirUI.CreateFramedPlate("ModePill", dock.transform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+            new Vector2(0.5f, 0f), new Vector2(0f, 8f), new Vector2(290f, 68f),
+            WayangKelirUI.DrawerTeak, WayangKelirUI.BrassHairline, out _, out _, true);
         HorizontalLayoutGroup hlg = modePillGo.AddComponent<HorizontalLayoutGroup>();
         hlg.padding = new RectOffset(6, 6, 6, 6);
         hlg.spacing = 4f;
@@ -774,81 +1044,289 @@ public class ARGuidanceHUD_UGUI : MonoBehaviour
         hlg.childForceExpandWidth = true;
         hlg.childForceExpandHeight = true;
 
-        // Sliding active pill indicator behind tabs
-        GameObject sliderGo = CreateSlicedPill("ActiveSlider", modePillGo.transform, new Vector2(0.02f, 0.09f),
-            new Vector2(0.50f, 0.91f), new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero, null, out modeSliderImg);
+        GameObject sliderGo = CreateRect("ActiveSlider", modePillGo.transform, new Vector2(0.02f, 0.09f),
+            new Vector2(0.50f, 0.91f), new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+        modeSliderImg = sliderGo.AddComponent<Image>();
+        modeSliderImg.sprite = WayangKelirUI.GetPillFillSprite();
+        modeSliderImg.type = Image.Type.Sliced;
+        modeSliderImg.color = WayangKelirUI.BrassAccent;
         LayoutElement le = sliderGo.AddComponent<LayoutElement>();
         le.ignoreLayout = true;
         modeSliderImg.raycastTarget = false;
         modeSliderRt = sliderGo.GetComponent<RectTransform>();
 
-        GameObject fotoGo = CreateSlicedPill("FotoTab", modePillGo.transform, Vector2.zero, Vector2.one,
-            new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero, () => hud.SetCaptureMode(ARGuidanceHUD.CaptureMode.Photo), out fotoTabBg);
-        fotoTabBg.color = Color.clear;
-        fotoTabText = CreateLabel("FotoText", fotoGo.transform, "Foto", 26f, FontStyles.Bold, Color.white);
+        GameObject fotoGo = CreateRect("FotoTab", modePillGo.transform, Vector2.zero, Vector2.one,
+            new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+        Image fotoBg = fotoGo.AddComponent<Image>();
+        fotoBg.color = Color.clear;
+        Button fotoBtn = fotoGo.AddComponent<Button>();
+        fotoBtn.transition = Selectable.Transition.None;
+        fotoBtn.onClick.AddListener(() => hud.SetCaptureMode(ARGuidanceHUD.CaptureMode.Photo));
+        fotoTabText = CreateLabel("FotoText", fotoGo.transform, "Foto", 25f, FontStyles.Bold, WayangKelirUI.DrawerTeak);
+        fotoTabText.textWrappingMode = TextWrappingModes.NoWrap;
 
-        GameObject videoGo = CreateSlicedPill("VideoTab", modePillGo.transform, Vector2.zero, Vector2.one,
-            new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero, () => hud.SetCaptureMode(ARGuidanceHUD.CaptureMode.Video), out videoTabBg);
-        videoTabBg.color = Color.clear;
-        videoTabText = CreateLabel("VideoText", videoGo.transform, "Video", 26f, FontStyles.Bold, Ivory);
+        GameObject videoGo = CreateRect("VideoTab", modePillGo.transform, Vector2.zero, Vector2.one,
+            new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+        Image videoBg = videoGo.AddComponent<Image>();
+        videoBg.color = Color.clear;
+        Button videoBtn = videoGo.AddComponent<Button>();
+        videoBtn.transition = Selectable.Transition.None;
+        videoBtn.onClick.AddListener(() => hud.SetCaptureMode(ARGuidanceHUD.CaptureMode.Video));
+        videoTabText = CreateLabel("VideoText", videoGo.transform, "Video", 25f, FontStyles.Bold, MutedParchment);
+        videoTabText.textWrappingMode = TextWrappingModes.NoWrap;
     }
 
     private void BuildPreviewOverlay(Transform parent)
     {
         previewOverlayGo = CreateRect("PreviewOverlay", parent, Vector2.zero, Vector2.one,
             new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
-        Image dim = previewOverlayGo.AddComponent<Image>();
-        dim.color = new Color(0.03f, 0.02f, 0.02f, 0.80f);
+        Image backdrop = previewOverlayGo.AddComponent<Image>();
+        backdrop.color = new Color(0.071f, 0.051f, 0.035f, 0.99f); // #120d09 darkroom canvas
 
         Transform safeArea = SafeAreaFitter.CreateSafeAreaContainer(previewOverlayGo.transform);
-        GameObject card = CreateSlicedPill("PreviewCard", safeArea, new Vector2(0.5f, 0.5f),
-            new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(500f, 760f), null, out previewCardBg);
-
-        GameObject shotContainer = CreateRect("ShotContainer", card.transform, Vector2.zero, Vector2.one,
+        GameObject shellGo = CreateRect("PreviewShell", safeArea, Vector2.zero, Vector2.one,
             new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
-        RectTransform scRt = shotContainer.GetComponent<RectTransform>();
-        scRt.offsetMin = new Vector2(24f, 185f);
-        scRt.offsetMax = new Vector2(-24f, -24f);
+        previewCardRt = shellGo.GetComponent<RectTransform>();
 
-        GameObject shotGo = CreateRect("PreviewShot", shotContainer.transform, Vector2.zero, Vector2.one,
+        // 1. Top Nav Bar (#140f0b + #32271b bottom border, title left, close X right)
+        GameObject navGo = CreateRect("PreviewNav", shellGo.transform, new Vector2(0f, 1f), new Vector2(1f, 1f),
+            new Vector2(0.5f, 1f), Vector2.zero, new Vector2(0f, 86f));
+        previewNavRt = navGo.GetComponent<RectTransform>();
+        Image navBg = navGo.AddComponent<Image>();
+        navBg.color = WayangKelirUI.DrawerTeak;
+        WayangKelirUI.CreateHorizontalRule("NavBottomRule", navGo.transform, new Vector2(0f, 0f), new Vector2(1f, 0f), 1f, WayangKelirUI.QuietRule);
+
+        previewTitleText = CreateLabel("PromptTitle", navGo.transform, "Simpan Foto", 30f, FontStyles.Bold, Ivory);
+        previewTitleText.alignment = TextAlignmentOptions.MidlineLeft;
+        previewTitleText.textWrappingMode = TextWrappingModes.NoWrap;
+        RectTransform titleRt = previewTitleText.GetComponent<RectTransform>();
+        titleRt.anchorMin = new Vector2(0f, 0f);
+        titleRt.anchorMax = new Vector2(1f, 1f);
+        titleRt.offsetMin = new Vector2(24f, 0f);
+        titleRt.offsetMax = new Vector2(-92f, 0f);
+
+        GameObject closeGo = CreateKelirControl("CloseBtn", navGo.transform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f),
+            new Vector2(1f, 0.5f), new Vector2(-24f, 0f), new Vector2(54f, 54f),
+            WayangKelirUI.ControlSurface, WayangKelirUI.QuietRule, () =>
+            {
+                if (ARAudioManager.Instance != null) ARAudioManager.Instance.PlayButtonClick();
+                if (ARGuidanceHUD.IsScreenshotPreviewActive) hud.DiscardPendingScreenshot();
+                else hud.DiscardPendingVideo();
+            }, out _);
+        previewCloseBtnRt = closeGo.GetComponent<RectTransform>();
+        GameObject closeIconGo = CreateRect("CloseIcon", closeGo.transform, new Vector2(0.5f, 0.5f),
+            new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(26f, 26f));
+        RawImage closeIcon = closeIconGo.AddComponent<RawImage>();
+        closeIcon.texture = MakeCloseXTex(48);
+        closeIcon.color = Ivory;
+        closeIcon.raycastTarget = false;
+
+        // 2. Darkroom Stage Preview Band (#2b1f16 radial glow + #0c0806 framed shot)
+        GameObject stageBandGo = CreateRect("StagePreviewBand", shellGo.transform, Vector2.zero, Vector2.one,
+            new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+        previewStageBandRt = stageBandGo.GetComponent<RectTransform>();
+        RawImage glowImg = stageBandGo.AddComponent<RawImage>();
+        glowImg.texture = MakeBlencongGlowTex(128);
+        glowImg.raycastTarget = false;
+
+        GameObject shotContainer = WayangKelirUI.CreateFramedPlate("ShotContainer", stageBandGo.transform,
+            Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero,
+            WayangKelirUI.TrackTrough, WayangKelirUI.BrassHairline, out _, out _);
+        previewShotContainerRt = shotContainer.GetComponent<RectTransform>();
+        previewShotContainerRt.offsetMin = new Vector2(36f, 22f);
+        previewShotContainerRt.offsetMax = new Vector2(-36f, -22f);
+
+        GameObject shotMatteGo = CreateRect("ShotMatte", shotContainer.transform, Vector2.zero, Vector2.one,
+            new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+        RectTransform shotMatteRt = shotMatteGo.GetComponent<RectTransform>();
+        shotMatteRt.offsetMin = new Vector2(14f, 14f);
+        shotMatteRt.offsetMax = new Vector2(-14f, -14f);
+
+        GameObject shotGo = CreateRect("PreviewShot", shotMatteGo.transform, Vector2.zero, Vector2.one,
             new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
         previewShotImg = shotGo.AddComponent<RawImage>();
         AspectRatioFitter arf = shotGo.AddComponent<AspectRatioFitter>();
         arf.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
 
-        previewInfoText = CreateLabel("VideoInfo", card.transform, "", 38f, FontStyles.Bold, SoftGold);
-        RectTransform infoRt = previewInfoText.GetComponent<RectTransform>();
-        infoRt.anchorMin = new Vector2(0.5f, 0.5f);
-        infoRt.anchorMax = new Vector2(0.5f, 0.5f);
-        infoRt.anchoredPosition = new Vector2(0f, 100f);
-        infoRt.sizeDelta = new Vector2(700f, 120f);
+        previewInfoText = CreateLabel("VideoInfo", stageBandGo.transform, "", 28f, FontStyles.Bold, Ivory);
+        previewInfoText.gameObject.SetActive(false);
 
-        previewTitleText = CreateLabel("PromptTitle", card.transform, "", 28f, FontStyles.Bold, SoftGold);
-        RectTransform titleRt = previewTitleText.GetComponent<RectTransform>();
-        titleRt.anchorMin = new Vector2(0.5f, 0f);
-        titleRt.anchorMax = new Vector2(0.5f, 0f);
-        titleRt.anchoredPosition = new Vector2(0f, 128f);
-        titleRt.sizeDelta = new Vector2(460f, 54f);
+        // 3. Stepped Kelir Print & Export Deck (#140f0b, 2px #e5a93b top border, 2-tab rail)
+        GameObject deckGo = CreateRect("ExportDeck", shellGo.transform, new Vector2(0f, 0f), new Vector2(1f, 0f),
+            new Vector2(0.5f, 0f), Vector2.zero, new Vector2(0f, 342f));
+        previewDeckRt = deckGo.GetComponent<RectTransform>();
+        Image deckBg = deckGo.AddComponent<Image>();
+        deckBg.color = WayangKelirUI.DrawerTeak;
 
-        GameObject discGo = CreateSlicedPill("DiscardBtn", card.transform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-            new Vector2(0.5f, 0f), new Vector2(-115f, 32f), new Vector2(210f, 72f), () =>
-            {
-                if (ARAudioManager.Instance != null) ARAudioManager.Instance.PlayButtonClick();
-                if (ARGuidanceHUD.IsScreenshotPreviewActive) hud.DiscardPendingScreenshot();
-                else hud.DiscardPendingVideo();
-            }, out previewDiscardBg);
-        previewDiscardText = CreateLabel("DiscardLbl", discGo.transform, "Batal", 26f, FontStyles.Bold, Ivory);
+        Image deckTopBrass = WayangKelirUI.CreateHorizontalRule("DeckBrassTop", deckGo.transform,
+            new Vector2(0f, 1f), new Vector2(1f, 1f), 2.5f, WayangKelirUI.BrassAccent);
+        deckTopBrass.rectTransform.anchoredPosition = new Vector2(0f, -1f);
 
-        GameObject saveGo = CreateSlicedPill("SaveBtn", card.transform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-            new Vector2(0.5f, 0f), new Vector2(115f, 32f), new Vector2(210f, 72f), () =>
+        GameObject leftRuleGo = CreateRect("DeckLeftRule", deckGo.transform, new Vector2(0f, 0f), new Vector2(0f, 1f),
+            new Vector2(0f, 0.5f), Vector2.zero, new Vector2(1f, 0f));
+        Image leftRuleImg = leftRuleGo.AddComponent<Image>();
+        leftRuleImg.color = WayangKelirUI.QuietRule;
+        leftRuleImg.raycastTarget = false;
+        previewDeckLeftRuleRt = leftRuleGo.GetComponent<RectTransform>();
+        previewDeckLeftRuleRt.gameObject.SetActive(false);
+
+        // Tab Rail
+        GameObject tabRailGo = CreateRect("TabRail", deckGo.transform, new Vector2(0f, 1f), new Vector2(1f, 1f),
+            new Vector2(0.5f, 1f), new Vector2(0f, -2f), new Vector2(-48f, 58f));
+        WayangKelirUI.CreateHorizontalRule("TabRailDivider", tabRailGo.transform,
+            new Vector2(0f, 0f), new Vector2(1f, 0f), 1f, WayangKelirUI.QuietRule);
+
+        GameObject tab0Go = CreateRect("TabExport", tabRailGo.transform, new Vector2(0f, 0f), new Vector2(0.5f, 1f),
+            new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+        Image tab0Hit = tab0Go.AddComponent<Image>();
+        tab0Hit.color = Color.clear;
+        Button tab0Btn = tab0Go.AddComponent<Button>();
+        tab0Btn.transition = Selectable.Transition.None;
+        tab0Btn.onClick.AddListener(() =>
+        {
+            if (ARAudioManager.Instance != null) ARAudioManager.Instance.PlayButtonClick();
+            previewActiveTab = 0;
+        });
+        previewTabExportText = CreateLabel("TabExportLbl", tab0Go.transform, "Ekspor Foto", 24f, FontStyles.Bold, Ivory);
+        previewTabExportText.textWrappingMode = TextWrappingModes.NoWrap;
+
+        GameObject tab1Go = CreateRect("TabDetails", tabRailGo.transform, new Vector2(0.5f, 0f), new Vector2(1f, 1f),
+            new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+        Image tab1Hit = tab1Go.AddComponent<Image>();
+        tab1Hit.color = Color.clear;
+        Button tab1Btn = tab1Go.AddComponent<Button>();
+        tab1Btn.transition = Selectable.Transition.None;
+        tab1Btn.onClick.AddListener(() =>
+        {
+            if (ARAudioManager.Instance != null) ARAudioManager.Instance.PlayButtonClick();
+            previewActiveTab = 1;
+        });
+        previewTabDetailsText = CreateLabel("TabDetailsLbl", tab1Go.transform, "Detail Berkas", 24f, FontStyles.Normal, MutedParchment);
+        previewTabDetailsText.textWrappingMode = TextWrappingModes.NoWrap;
+
+        Image tabUnderline = WayangKelirUI.CreateHorizontalRule("TabUnderline", tabRailGo.transform,
+            new Vector2(0f, 0f), new Vector2(0.5f, 0f), 2.5f, WayangKelirUI.BrassAccent);
+        previewTabUnderlineRt = tabUnderline.rectTransform;
+        previewTabUnderlineRt.anchoredPosition = new Vector2(0f, 1f);
+
+        // Shared deck content container below TabRail
+        GameObject deckBodyGo = CreateRect("DeckBody", deckGo.transform, Vector2.zero, Vector2.one,
+            new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+        RectTransform deckBodyRt = deckBodyGo.GetComponent<RectTransform>();
+        deckBodyRt.offsetMin = new Vector2(24f, 24f);
+        deckBodyRt.offsetMax = new Vector2(-24f, -68f);
+
+        // --- TAB 0: Ekspor Foto ---
+        previewExportPanelGo = CreateRect("ExportPanel", deckBodyGo.transform, Vector2.zero, Vector2.one,
+            new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+
+        GameObject specRowGo = CreateRect("SpecLine", previewExportPanelGo.transform, new Vector2(0f, 1f), new Vector2(1f, 1f),
+            new Vector2(0.5f, 1f), new Vector2(0f, -10f), new Vector2(0f, 36f));
+        previewSpecFileText = CreateLabel("SpecFile", specRowGo.transform, "WayangAR.png", 21f, FontStyles.Normal, MutedParchment);
+        previewSpecFileText.alignment = TextAlignmentOptions.MidlineLeft;
+        previewSpecFileText.textWrappingMode = TextWrappingModes.NoWrap;
+        previewSpecFileText.overflowMode = TextOverflowModes.Ellipsis;
+        previewSpecFileText.enableAutoSizing = true;
+        previewSpecFileText.fontSizeMin = 15f;
+        previewSpecFileText.fontSizeMax = 21f;
+        RectTransform sfRt = previewSpecFileText.GetComponent<RectTransform>();
+        sfRt.anchorMin = new Vector2(0f, 0f);
+        sfRt.anchorMax = new Vector2(0.69f, 1f);
+        sfRt.offsetMin = Vector2.zero;
+        sfRt.offsetMax = Vector2.zero;
+
+        previewSpecResText = CreateLabel("SpecRes", specRowGo.transform, "1080 \u00d7 1920", 21f, FontStyles.Normal, MutedParchment);
+        previewSpecResText.alignment = TextAlignmentOptions.MidlineRight;
+        previewSpecResText.textWrappingMode = TextWrappingModes.NoWrap;
+        RectTransform srRt = previewSpecResText.GetComponent<RectTransform>();
+        srRt.anchorMin = new Vector2(0.69f, 0f);
+        srRt.anchorMax = new Vector2(1f, 1f);
+        srRt.offsetMin = Vector2.zero;
+        srRt.offsetMax = Vector2.zero;
+
+        // One Brass Voice: Primary Save CTA
+        GameObject saveGo = CreateKelirControl("SaveBtn", previewExportPanelGo.transform, new Vector2(0f, 1f), new Vector2(1f, 1f),
+            new Vector2(0.5f, 1f), new Vector2(0f, -64f), new Vector2(0f, 76f),
+            WayangKelirUI.BrassAccent, WayangKelirUI.BrassAccent, () =>
             {
                 if (ARAudioManager.Instance != null) ARAudioManager.Instance.PlayButtonClick();
                 if (ARGuidanceHUD.IsScreenshotPreviewActive) hud.ConfirmSavePendingScreenshot();
                 else hud.ConfirmSavePendingVideo();
-            }, out previewSaveBg);
-        previewSaveText = CreateLabel("SaveLbl", saveGo.transform, "Simpan", 26f, FontStyles.Bold, Color.white);
+            }, out _);
+        previewSaveRt = saveGo.GetComponent<RectTransform>();
+        previewSaveText = CreateLabel("SaveLbl", saveGo.transform, "Simpan Foto", 26f, FontStyles.Bold, WayangKelirUI.DrawerTeak);
+        previewSaveText.textWrappingMode = TextWrappingModes.NoWrap;
 
+        // Cancel action full width under primary Save CTA
+        GameObject discGo = CreateKelirControl("DiscardBtn", previewExportPanelGo.transform, new Vector2(0f, 1f), new Vector2(1f, 1f),
+            new Vector2(0.5f, 1f), new Vector2(0f, -154f), new Vector2(0f, 68f),
+            WayangKelirUI.ControlSurface, WayangKelirUI.QuietRule, () =>
+            {
+                if (ARAudioManager.Instance != null) ARAudioManager.Instance.PlayButtonClick();
+                if (ARGuidanceHUD.IsScreenshotPreviewActive) hud.DiscardPendingScreenshot();
+                else hud.DiscardPendingVideo();
+            }, out _);
+        previewDiscRt = discGo.GetComponent<RectTransform>();
+        previewDiscardText = CreateLabel("DiscardLbl", discGo.transform, "Batal", 24f, FontStyles.Bold, MutedParchment);
+        previewDiscardText.textWrappingMode = TextWrappingModes.NoWrap;
+
+        // --- TAB 1: Detail Berkas ---
+        previewDetailsPanelGo = CreateRect("DetailsPanel", deckBodyGo.transform, Vector2.zero, Vector2.one,
+            new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+        GameObject ledger = WayangKelirUI.CreateFramedPlate("DetailsLedger", previewDetailsPanelGo.transform,
+            new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -10f), new Vector2(0f, 204f),
+            WayangKelirUI.ControlSurface, WayangKelirUI.QuietRule, out _, out _);
+
+        CreatePreviewDetailRow(ledger.transform, 0, "Nama Berkas", "WayangAR.png", out previewDetFileLbl, out previewDetFileVal);
+        CreatePreviewDetailRow(ledger.transform, 1, "Dimensi", "1080 \u00d7 1920 px", out previewDetResLbl, out previewDetResVal);
+        CreatePreviewDetailRow(ledger.transform, 2, "Format & Ukuran", "PNG", out previewDetSizeLbl, out previewDetSizeVal);
+        CreatePreviewDetailRow(ledger.transform, 3, "Tujuan Simpan", "Galeri", out previewDetDestLbl, out previewDetDestVal, false);
+
+        previewDetailsPanelGo.SetActive(false);
         previewOverlayGo.SetActive(false);
+    }
+
+    private static void CreatePreviewDetailRow(Transform parent, int index, string label, string value,
+        out TMP_Text labelTmp, out TMP_Text valueTmp, bool showBottomRule = true)
+    {
+        float yTop = -8f - index * 48f;
+        GameObject row = CreateRect("DetailRow" + index, parent, new Vector2(0f, 1f), new Vector2(1f, 1f),
+            new Vector2(0.5f, 1f), new Vector2(0f, yTop), new Vector2(-32f, 44f));
+
+        labelTmp = CreateLabel("Lbl", row.transform, label, 19.5f, FontStyles.Normal, MutedParchment);
+        labelTmp.alignment = TextAlignmentOptions.MidlineLeft;
+        labelTmp.textWrappingMode = TextWrappingModes.NoWrap;
+        RectTransform lRt = labelTmp.GetComponent<RectTransform>();
+        lRt.anchorMin = new Vector2(0f, 0f);
+        lRt.anchorMax = new Vector2(0.37f, 1f);
+        lRt.offsetMin = Vector2.zero;
+        lRt.offsetMax = Vector2.zero;
+
+        valueTmp = CreateLabel("Val", row.transform, value, 20f, FontStyles.Bold, Ivory);
+        valueTmp.alignment = TextAlignmentOptions.MidlineRight;
+        valueTmp.textWrappingMode = TextWrappingModes.NoWrap;
+        valueTmp.overflowMode = TextOverflowModes.Ellipsis;
+        valueTmp.enableAutoSizing = true;
+        valueTmp.fontSizeMin = 15f;
+        valueTmp.fontSizeMax = 20f;
+        RectTransform vRt = valueTmp.GetComponent<RectTransform>();
+        vRt.anchorMin = new Vector2(0.37f, 0f);
+        vRt.anchorMax = new Vector2(1f, 1f);
+        vRt.offsetMin = Vector2.zero;
+        vRt.offsetMax = Vector2.zero;
+
+        if (showBottomRule)
+        {
+            WayangKelirUI.CreateHorizontalRule("RowRule", row.transform,
+                new Vector2(0f, 0f), new Vector2(1f, 0f), 1f, WayangKelirUI.QuietRule);
+        }
+    }
+
+    private static string FormatByteSize(int bytes)
+    {
+        if (bytes < 1024) return bytes + " B";
+        if (bytes < 1048576) return (bytes / 1024f).ToString("0") + " KB";
+        return (bytes / 1048576f).ToString("0.0") + " MB";
     }
 
     private void BuildCacheConfirmOverlay(Transform parent)
@@ -856,40 +1334,46 @@ public class ARGuidanceHUD_UGUI : MonoBehaviour
         cacheConfirmGo = CreateRect("CacheConfirmOverlay", parent, Vector2.zero, Vector2.one,
             new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
         Image dim = cacheConfirmGo.AddComponent<Image>();
-        dim.color = new Color(0.03f, 0.02f, 0.02f, 0.72f);
+        dim.color = WayangKelirUI.ScrimBackdrop;
 
         Transform safeArea = SafeAreaFitter.CreateSafeAreaContainer(cacheConfirmGo.transform);
-        GameObject card = CreateSlicedPill("CacheCard", safeArea, new Vector2(0.5f, 0.5f),
-            new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(500f, 290f), null, out cacheCardBg);
+        GameObject card = WayangKelirUI.CreateFramedPlate("CacheCard", safeArea, new Vector2(0.5f, 0.5f),
+            new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(500f, 290f),
+            WayangKelirUI.DrawerTeak, WayangKelirUI.BrassHairline, out _, out _);
+        cacheCardRt = card.GetComponent<RectTransform>();
 
-        cacheTitleText = CreateLabel("CacheTitle", card.transform, "Hapus Cache Model?", 30f, FontStyles.Bold, Gold);
+        cacheTitleText = CreateLabel("CacheTitle", card.transform, "Hapus Cache Model?", 29f, FontStyles.Bold, Ivory);
         RectTransform tRt = cacheTitleText.GetComponent<RectTransform>();
         tRt.anchorMin = new Vector2(0.5f, 1f);
         tRt.anchorMax = new Vector2(0.5f, 1f);
-        tRt.anchoredPosition = new Vector2(0f, -50f);
-        tRt.sizeDelta = new Vector2(460f, 54f);
+        tRt.anchoredPosition = new Vector2(0f, -48f);
+        tRt.sizeDelta = new Vector2(460f, 52f);
 
-        cacheBodyText = CreateLabel("CacheBody", card.transform, "Model 3D akan diunduh ulang.", 24f, FontStyles.Normal, SoftGold);
+        WayangKelirUI.CreateHorizontalRule("CacheRule", card.transform, new Vector2(0.10f, 0.68f), new Vector2(0.90f, 0.68f), 1f, WayangKelirUI.QuietRule);
+
+        cacheBodyText = CreateLabel("CacheBody", card.transform, "Model 3D akan diunduh ulang.", 23f, FontStyles.Normal, BodyParchment);
         RectTransform bRt = cacheBodyText.GetComponent<RectTransform>();
         bRt.anchorMin = new Vector2(0.5f, 1f);
         bRt.anchorMax = new Vector2(0.5f, 1f);
-        bRt.anchoredPosition = new Vector2(0f, -114f);
-        bRt.sizeDelta = new Vector2(460f, 60f);
+        bRt.anchoredPosition = new Vector2(0f, -124f);
+        bRt.sizeDelta = new Vector2(440f, 60f);
 
-        GameObject cancelGo = CreateSlicedPill("CancelCacheBtn", card.transform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-            new Vector2(0.5f, 0f), new Vector2(-115f, 32f), new Vector2(210f, 72f), () =>
+        GameObject cancelGo = CreateKelirControl("CancelCacheBtn", card.transform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+            new Vector2(0.5f, 0f), new Vector2(-115f, 28f), new Vector2(210f, 68f),
+            WayangKelirUI.ControlSurface, WayangKelirUI.BrassHairline, () =>
             {
                 if (ARAudioManager.Instance != null) ARAudioManager.Instance.PlayButtonClick();
                 hud.CloseCacheConfirm();
-            }, out cacheCancelBg);
-        cacheCancelText = CreateLabel("CancelLbl", cancelGo.transform, "Batal", 26f, FontStyles.Bold, Color.white);
+            }, out _);
+        cacheCancelText = CreateLabel("CancelLbl", cancelGo.transform, "Batal", 25f, FontStyles.Bold, Ivory);
 
-        GameObject confirmGo = CreateSlicedPill("ConfirmCacheBtn", card.transform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-            new Vector2(0.5f, 0f), new Vector2(115f, 32f), new Vector2(210f, 72f), () =>
+        GameObject confirmGo = CreateKelirControl("ConfirmCacheBtn", card.transform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+            new Vector2(0.5f, 0f), new Vector2(115f, 28f), new Vector2(210f, 68f),
+            WayangKelirUI.CloseHover, WayangKelirUI.BrassHairline, () =>
             {
                 hud.ConfirmClearCache();
-            }, out cacheConfirmBg);
-        cacheConfirmText = CreateLabel("ConfirmLbl", confirmGo.transform, "Hapus", 26f, FontStyles.Bold, Color.white);
+            }, out _);
+        cacheConfirmText = CreateLabel("ConfirmLbl", confirmGo.transform, "Hapus", 25f, FontStyles.Bold, Ivory);
 
         cacheConfirmGo.SetActive(false);
     }
@@ -899,124 +1383,159 @@ public class ARGuidanceHUD_UGUI : MonoBehaviour
         settingsOverlayGo = CreateRect("SettingsOverlay", parent, Vector2.zero, Vector2.one,
             new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
         Image dim = settingsOverlayGo.AddComponent<Image>();
-        dim.color = new Color(0.03f, 0.02f, 0.02f, 0.72f);
+        dim.color = WayangKelirUI.ScrimBackdrop;
 
         Transform safeArea = SafeAreaFitter.CreateSafeAreaContainer(settingsOverlayGo.transform);
-        GameObject card = CreateSlicedPill("SettingsCard", safeArea, new Vector2(0.5f, 0.5f),
-            new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(500f, 448f), null, out settingsCardBg);
+        GameObject card = WayangKelirUI.CreateFramedPlate("SettingsCard", safeArea, new Vector2(0.5f, 0.5f),
+            new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(500f, 520f),
+            WayangKelirUI.DrawerTeak, WayangKelirUI.BrassHairline, out _, out _);
         settingsCardRt = card.GetComponent<RectTransform>();
 
-        settingsTitleText = CreateLabel("SettingsTitle", card.transform, "Pengaturan", 30f, FontStyles.Bold, Gold);
-        RectTransform tRt = settingsTitleText.GetComponent<RectTransform>();
-        tRt.anchorMin = new Vector2(0.5f, 1f);
-        tRt.anchorMax = new Vector2(0.5f, 1f);
-        tRt.anchoredPosition = new Vector2(0f, -44f);
-        tRt.sizeDelta = new Vector2(460f, 50f);
+        settingsTitleText = CreateLabel("SettingsTitle", card.transform, "Pengaturan", 30f, FontStyles.Bold, Ivory);
+        settingsTitleRt = settingsTitleText.GetComponent<RectTransform>();
+        settingsTitleRt.anchorMin = new Vector2(0f, 1f);
+        settingsTitleRt.anchorMax = new Vector2(1f, 1f);
+        settingsTitleRt.pivot = new Vector2(0.5f, 1f);
+        settingsTitleRt.anchoredPosition = new Vector2(0f, -16f);
+        settingsTitleRt.sizeDelta = new Vector2(-48f, 52f);
 
-        GameObject rowGo = CreateSlicedPill("MinimalCardRow", card.transform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-            new Vector2(0.5f, 1f), new Vector2(0f, -86f), new Vector2(448f, 106f), () =>
-            {
-                if (ARAudioManager.Instance != null) ARAudioManager.Instance.PlayButtonClick();
-                hud.ToggleHideExtraCardUI();
-            }, out settingsToggleRowBg);
+        // Flat drawer rows separated by QuietRule hairlines (eliminates nested pill-in-pill boxes)
+        Image topRule = WayangKelirUI.CreateHorizontalRule("TopRule", card.transform, new Vector2(0.05f, 1f), new Vector2(0.95f, 1f), 1.5f, WayangKelirUI.BrassHairline);
+        settingsTopRuleRt = topRule.rectTransform;
+        settingsTopRuleRt.anchoredPosition = new Vector2(0f, -74f);
 
-        settingsToggleLabel = CreateLabel("ToggleLbl", rowGo.transform, "Sembunyikan Objek 3D", 23f, FontStyles.Bold, Ivory);
-        settingsToggleLabel.alignment = TextAlignmentOptions.MidlineLeft;
-        RectTransform lRt = settingsToggleLabel.GetComponent<RectTransform>();
-        lRt.anchorMin = new Vector2(0f, 0.5f);
-        lRt.anchorMax = new Vector2(0.76f, 1f);
-        lRt.offsetMin = new Vector2(20f, 2f);
-        lRt.offsetMax = new Vector2(-8f, -10f);
+        GameObject rowGo = CreateSettingsRow("MinimalCardRow", card.transform, -78f, 92f, () =>
+        {
+            if (ARAudioManager.Instance != null) ARAudioManager.Instance.PlayButtonClick();
+            hud.ToggleHideExtraCardUI();
+        });
+        settingsRow1Rt = rowGo.GetComponent<RectTransform>();
+        settingsToggleLabel = CreateRowTitle(rowGo.transform, "ToggleLbl", "Sembunyikan Objek 3D");
+        settingsToggleSub = CreateRowSub(rowGo.transform, "ToggleSub", "Sisakan kartu 3D & model Wayang saja");
+        settingsToggleState = CreateRowValue(rowGo.transform, "ToggleState", "Mati", MutedParchment);
 
-        settingsToggleSub = CreateLabel("ToggleSub", rowGo.transform, "Sisakan kartu 3D & model Wayang saja", 18f, FontStyles.Normal, SoftGold);
-        settingsToggleSub.alignment = TextAlignmentOptions.MidlineLeft;
-        RectTransform sRt = settingsToggleSub.GetComponent<RectTransform>();
-        sRt.anchorMin = new Vector2(0f, 0f);
-        sRt.anchorMax = new Vector2(0.76f, 0.5f);
-        sRt.offsetMin = new Vector2(20f, 10f);
-        sRt.offsetMax = new Vector2(-8f, -2f);
+        Image midRule1 = WayangKelirUI.CreateHorizontalRule("MidRule1", card.transform, new Vector2(0.05f, 1f), new Vector2(0.95f, 1f), 1f, WayangKelirUI.QuietRule);
+        settingsRule1Rt = midRule1.rectTransform;
+        settingsRule1Rt.anchoredPosition = new Vector2(0f, -172f);
 
-        settingsToggleState = CreateLabel("ToggleState", rowGo.transform, "OFF", 24f, FontStyles.Bold, SoftGold);
-        settingsToggleState.alignment = TextAlignmentOptions.MidlineRight;
-        RectTransform stRt = settingsToggleState.GetComponent<RectTransform>();
-        stRt.anchorMin = new Vector2(0.76f, 0f);
-        stRt.anchorMax = new Vector2(1f, 1f);
-        stRt.offsetMin = new Vector2(0f, 0f);
-        stRt.offsetMax = new Vector2(-20f, 0f);
+        GameObject langRowGo = CreateSettingsRow("SettingsLangRow", card.transform, -176f, 92f, () =>
+        {
+            hud.TriggerLanguageButton();
+        });
+        settingsRow2Rt = langRowGo.GetComponent<RectTransform>();
+        settingsLangLabel = CreateRowTitle(langRowGo.transform, "LangRowLbl", "Bahasa");
+        settingsLangSub = CreateRowSub(langRowGo.transform, "LangRowSub", "Ketuk untuk ganti bahasa");
+        settingsLangValue = CreateRowValue(langRowGo.transform, "LangRowVal", "ID", Gold);
 
-        // Language Switcher Row below Hide 3D Objects
-        GameObject langRowGo = CreateSlicedPill("SettingsLangRow", card.transform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-            new Vector2(0.5f, 1f), new Vector2(0f, -206f), new Vector2(448f, 100f), () =>
-            {
-                hud.TriggerLanguageButton();
-            }, out settingsLangRowBg);
+        Image midRule2 = WayangKelirUI.CreateHorizontalRule("MidRule2", card.transform, new Vector2(0.05f, 1f), new Vector2(0.95f, 1f), 1f, WayangKelirUI.QuietRule);
+        settingsRule2Rt = midRule2.rectTransform;
+        settingsRule2Rt.anchoredPosition = new Vector2(0f, -270f);
 
-        settingsLangLabel = CreateLabel("LangRowLbl", langRowGo.transform, "Bahasa", 23f, FontStyles.Bold, Ivory);
-        settingsLangLabel.alignment = TextAlignmentOptions.MidlineLeft;
-        RectTransform llRt = settingsLangLabel.GetComponent<RectTransform>();
-        llRt.anchorMin = new Vector2(0f, 0.5f);
-        llRt.anchorMax = new Vector2(0.76f, 1f);
-        llRt.offsetMin = new Vector2(20f, 2f);
-        llRt.offsetMax = new Vector2(-8f, -10f);
+        GameObject fpsRowGo = CreateSettingsRow("SettingsFpsRow", card.transform, -274f, 92f, () =>
+        {
+            if (ARAudioManager.Instance != null) ARAudioManager.Instance.PlayButtonClick();
+            ARAppOptimizer.CycleFpsCap();
+            lastSettingsKey = -1;
+        });
+        settingsRow3Rt = fpsRowGo.GetComponent<RectTransform>();
+        settingsFpsLabel = CreateRowTitle(fpsRowGo.transform, "FpsRowLbl", "Batas FPS");
+        settingsFpsSub = CreateRowSub(fpsRowGo.transform, "FpsRowSub", "Ketuk untuk pilih 30, 60, atau Maks");
+        settingsFpsValue = CreateRowValue(fpsRowGo.transform, "FpsRowVal", "30 FPS", MutedParchment);
 
-        settingsLangSub = CreateLabel("LangRowSub", langRowGo.transform, "Ketuk untuk ganti bahasa", 18f, FontStyles.Normal, SoftGold);
-        settingsLangSub.alignment = TextAlignmentOptions.MidlineLeft;
-        RectTransform lsRt = settingsLangSub.GetComponent<RectTransform>();
-        lsRt.anchorMin = new Vector2(0f, 0f);
-        lsRt.anchorMax = new Vector2(0.76f, 0.5f);
-        lsRt.offsetMin = new Vector2(20f, 10f);
-        lsRt.offsetMax = new Vector2(-8f, -2f);
+        Image cacheRule = WayangKelirUI.CreateHorizontalRule("MidRule3", card.transform, new Vector2(0.05f, 1f), new Vector2(0.95f, 1f), 1f, WayangKelirUI.QuietRule);
+        settingsRule3Rt = cacheRule.rectTransform;
+        settingsRule3Rt.anchoredPosition = new Vector2(0f, -368f);
+        settingsCacheRuleGo = cacheRule.gameObject;
 
-        settingsLangValue = CreateLabel("LangRowVal", langRowGo.transform, "ID", 24f, FontStyles.Bold, Gold);
-        settingsLangValue.alignment = TextAlignmentOptions.MidlineRight;
-        RectTransform lvRt = settingsLangValue.GetComponent<RectTransform>();
-        lvRt.anchorMin = new Vector2(0.76f, 0f);
-        lvRt.anchorMax = new Vector2(1f, 1f);
-        lvRt.offsetMin = new Vector2(0f, 0f);
-        lvRt.offsetMax = new Vector2(-20f, 0f);
+        settingsCacheRowGo = CreateSettingsRow("SettingsCacheRow", card.transform, -372f, 92f, () =>
+        {
+            if (ARAudioManager.Instance != null) ARAudioManager.Instance.PlayButtonClick();
+            hud.CloseSettings();
+            hud.OpenCacheConfirm();
+        });
+        settingsRow4Rt = settingsCacheRowGo.GetComponent<RectTransform>();
+        settingsCacheLabel = CreateRowTitle(settingsCacheRowGo.transform, "CacheRowLbl", "Cache Model");
+        settingsCacheSub = CreateRowSub(settingsCacheRowGo.transform, "CacheRowSub", "Ketuk untuk hapus penyimpanan 3D");
+        settingsCacheValue = CreateRowValue(settingsCacheRowGo.transform, "CacheRowVal", "0/6", MutedParchment);
 
-        // Cache Management Row (relocated from first-run downloader)
-        settingsCacheRowGo = CreateSlicedPill("SettingsCacheRow", card.transform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-            new Vector2(0.5f, 1f), new Vector2(0f, -318f), new Vector2(448f, 100f), () =>
-            {
-                if (ARAudioManager.Instance != null) ARAudioManager.Instance.PlayButtonClick();
-                hud.CloseSettings();
-                hud.OpenCacheConfirm();
-            }, out settingsCacheRowBg);
-
-        settingsCacheLabel = CreateLabel("CacheRowLbl", settingsCacheRowGo.transform, "Cache Model", 23f, FontStyles.Bold, Ivory);
-        settingsCacheLabel.alignment = TextAlignmentOptions.MidlineLeft;
-        RectTransform clRt = settingsCacheLabel.GetComponent<RectTransform>();
-        clRt.anchorMin = new Vector2(0f, 0.5f);
-        clRt.anchorMax = new Vector2(0.76f, 1f);
-        clRt.offsetMin = new Vector2(20f, 2f);
-        clRt.offsetMax = new Vector2(-8f, -10f);
-
-        settingsCacheSub = CreateLabel("CacheRowSub", settingsCacheRowGo.transform, "Ketuk untuk hapus penyimpanan 3D", 18f, FontStyles.Normal, SoftGold);
-        settingsCacheSub.alignment = TextAlignmentOptions.MidlineLeft;
-        RectTransform csRt = settingsCacheSub.GetComponent<RectTransform>();
-        csRt.anchorMin = new Vector2(0f, 0f);
-        csRt.anchorMax = new Vector2(0.76f, 0.5f);
-        csRt.offsetMin = new Vector2(20f, 10f);
-        csRt.offsetMax = new Vector2(-8f, -2f);
-
-        settingsCacheValue = CreateLabel("CacheRowVal", settingsCacheRowGo.transform, "0/6", 22f, FontStyles.Bold, new Color(0.95f, 0.45f, 0.35f, 1f));
-        settingsCacheValue.alignment = TextAlignmentOptions.MidlineRight;
-        RectTransform cvRt = settingsCacheValue.GetComponent<RectTransform>();
-        cvRt.anchorMin = new Vector2(0.76f, 0f);
-        cvRt.anchorMax = new Vector2(1f, 1f);
-        cvRt.offsetMin = new Vector2(0f, 0f);
-        cvRt.offsetMax = new Vector2(-20f, 0f);
-
-        GameObject closeGo = CreateSlicedPill("CloseSettingsBtn", card.transform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-            new Vector2(0.5f, 0f), new Vector2(0f, 28f), new Vector2(220f, 70f), () =>
+        GameObject closeGo = CreateKelirControl("CloseSettingsBtn", card.transform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+            new Vector2(0.5f, 0f), new Vector2(0f, 22f), new Vector2(220f, 62f),
+            WayangKelirUI.ControlSurface, WayangKelirUI.BrassHairline, () =>
             {
                 if (ARAudioManager.Instance != null) ARAudioManager.Instance.PlayButtonClick();
                 hud.CloseSettings();
-            }, out settingsCloseBg);
-        settingsCloseText = CreateLabel("CloseLbl", closeGo.transform, "Tutup", 25f, FontStyles.Bold, Ivory);
+            }, out _);
+        settingsCloseRt = closeGo.GetComponent<RectTransform>();
+        settingsCloseText = CreateLabel("CloseLbl", closeGo.transform, "Tutup", 24f, FontStyles.Bold, Ivory);
 
         settingsOverlayGo.SetActive(false);
+    }
+
+    private static GameObject CreateSettingsRow(string name, Transform parent, float topOffset, float height, UnityEngine.Events.UnityAction onClick)
+    {
+        GameObject row = CreateRect(name, parent, new Vector2(0f, 1f), new Vector2(1f, 1f),
+            new Vector2(0.5f, 1f), new Vector2(0f, topOffset), new Vector2(-40f, height));
+        Image bg = row.AddComponent<Image>();
+        bg.color = Color.clear;
+        Button btn = row.AddComponent<Button>();
+        ColorBlock cb = btn.colors;
+        cb.normalColor = Color.white;
+        cb.highlightedColor = new Color(1.1f, 1.05f, 0.95f, 1f);
+        cb.pressedColor = new Color(0.8f, 0.75f, 0.65f, 1f);
+        btn.colors = cb;
+        btn.onClick.AddListener(onClick);
+        return row;
+    }
+
+    private static TMP_Text CreateRowTitle(Transform parent, string name, string text)
+    {
+        TMP_Text t = CreateLabel(name, parent, text, 23f, FontStyles.Bold, Ivory);
+        t.alignment = TextAlignmentOptions.MidlineLeft;
+        RectTransform rt = t.GetComponent<RectTransform>();
+        rt.anchorMin = new Vector2(0f, 0.48f);
+        rt.anchorMax = new Vector2(0.70f, 1f);
+        rt.offsetMin = new Vector2(8f, 2f);
+        rt.offsetMax = new Vector2(-4f, -8f);
+        return t;
+    }
+
+    private static TMP_Text CreateRowSub(Transform parent, string name, string text)
+    {
+        TMP_Text t = CreateLabel(name, parent, text, 18f, FontStyles.Normal, MutedParchment);
+        t.alignment = TextAlignmentOptions.MidlineLeft;
+        RectTransform rt = t.GetComponent<RectTransform>();
+        rt.anchorMin = new Vector2(0f, 0f);
+        rt.anchorMax = new Vector2(0.70f, 0.48f);
+        rt.offsetMin = new Vector2(8f, 8f);
+        rt.offsetMax = new Vector2(-4f, -2f);
+        return t;
+    }
+
+    private static TMP_Text CreateRowValue(Transform parent, string name, string text, Color col)
+    {
+        TMP_Text t = CreateLabel(name, parent, text, 22f, FontStyles.Bold, col);
+        t.alignment = TextAlignmentOptions.MidlineRight;
+        RectTransform rt = t.GetComponent<RectTransform>();
+        rt.anchorMin = new Vector2(0.68f, 0f);
+        rt.anchorMax = new Vector2(1f, 1f);
+        rt.offsetMin = new Vector2(0f, 0f);
+        rt.offsetMax = new Vector2(-8f, 0f);
+        return t;
+    }
+
+    private static GameObject CreateKelirControl(
+        string name, Transform parent, Vector2 anchorMin, Vector2 anchorMax,
+        Vector2 pivot, Vector2 pos, Vector2 size, Color fill, Color border,
+        UnityEngine.Events.UnityAction onClick, out Button btnOut, bool pillRadius = false)
+    {
+        GameObject go = WayangKelirUI.CreateFramedPlate(name, parent, anchorMin, anchorMax, pivot, pos, size,
+            fill, border, out Image fillImg, out _, pillRadius);
+        fillImg.raycastTarget = true;
+        btnOut = go.AddComponent<Button>();
+        btnOut.transition = Selectable.Transition.None;
+        WayangKelirUI.AttachTapFeedback(go);
+        if (onClick != null) btnOut.onClick.AddListener(onClick);
+        return go;
     }
 
     private static Texture2D cachedCircleBgTex;
@@ -1116,13 +1635,11 @@ public class ARGuidanceHUD_UGUI : MonoBehaviour
             {
                 Vector2 p = new Vector2((x - c) * invHalf, (y - c) * invHalf);
 
-                // Central compact camera silhouette with top viewfinder bump and lens cutout
                 float bodySd = SdRoundedBox(p - new Vector2(0f, -0.04f), new Vector2(0.38f, 0.24f), 0.08f);
                 float bumpSd = SdRoundedBox(p - new Vector2(0f, 0.21f), new Vector2(0.15f, 0.09f), 0.045f);
                 float lensCutSd = (p - new Vector2(0f, -0.04f)).magnitude - 0.13f;
                 float camSd = Mathf.Max(Mathf.Min(bodySd, bumpSd), -lensCutSd);
 
-                // Two clockwise curved swap arrows around the camera
                 float topArcSd = Mathf.Min(SdArc(p, arcR, topA0, topA1, arcHalfW), SdTriangle(p, topTriA, topTriB, topTriC));
                 float botArcSd = Mathf.Min(SdArc(p, arcR, botA0, botA1, arcHalfW), SdTriangle(p, botTriA, botTriB, botTriC));
                 float sd = Mathf.Min(camSd, Mathf.Min(topArcSd, botArcSd));
@@ -1176,8 +1693,68 @@ public class ARGuidanceHUD_UGUI : MonoBehaviour
         return -Mathf.Sqrt(d.x) * Mathf.Sign(d.y);
     }
 
+    private static float SdSegment(Vector2 p, Vector2 a, Vector2 b)
+    {
+        Vector2 pa = p - a, ba = b - a;
+        float h = Mathf.Clamp01(Vector2.Dot(pa, ba) / Mathf.Max(0.0001f, Vector2.Dot(ba, ba)));
+        return (pa - ba * h).magnitude;
+    }
+
     private static Texture2D cachedRingTex;
+    private static Texture2D cachedCloseXTex;
+    private static Texture2D cachedGlowTex;
     private static Sprite cachedCircleSprite;
+
+    private static Texture2D MakeCloseXTex(int size)
+    {
+        if (cachedCloseXTex != null) return cachedCloseXTex;
+        var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+        tex.filterMode = FilterMode.Bilinear;
+        var pix = new Color[size * size];
+        float m = size * 0.22f;
+        Vector2 a1 = new Vector2(m, m), b1 = new Vector2(size - 1f - m, size - 1f - m);
+        Vector2 a2 = new Vector2(m, size - 1f - m), b2 = new Vector2(size - 1f - m, m);
+        float halfThick = size * 0.055f;
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                Vector2 p = new Vector2(x, y);
+                float d = Mathf.Min(SdSegment(p, a1, b1), SdSegment(p, a2, b2));
+                pix[y * size + x] = new Color(1f, 1f, 1f, Mathf.Clamp01(halfThick + 0.7f - d));
+            }
+        }
+        tex.SetPixels(pix);
+        tex.Apply();
+        cachedCloseXTex = tex;
+        return cachedCloseXTex;
+    }
+
+    private static Texture2D MakeBlencongGlowTex(int size)
+    {
+        if (cachedGlowTex != null) return cachedGlowTex;
+        var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+        tex.filterMode = FilterMode.Bilinear;
+        tex.wrapMode = TextureWrapMode.Clamp;
+        var pix = new Color[size * size];
+        float c = (size - 1) * 0.5f;
+        Color centerCol = new Color(0.169f, 0.122f, 0.086f, 1f); // #2b1f16
+        Color outerCol = new Color(0.071f, 0.051f, 0.035f, 1f);  // #120d09
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                float nx = (x - c) / c;
+                float ny = (y - c) / c;
+                float t = Mathf.Clamp01(Mathf.Sqrt(nx * nx + ny * ny) / 0.85f);
+                pix[y * size + x] = Color.Lerp(centerCol, outerCol, t * t);
+            }
+        }
+        tex.SetPixels(pix);
+        tex.Apply();
+        cachedGlowTex = tex;
+        return cachedGlowTex;
+    }
 
     private static Texture2D MakeShutterRingTex(int size)
     {
@@ -1225,66 +1802,17 @@ public class ARGuidanceHUD_UGUI : MonoBehaviour
         return cachedCircleSprite;
     }
 
-    private static Sprite ToSlicedSprite(Texture2D tex, int border)
-    {
-        if (tex == null) return null;
-        int b = Mathf.Min(border, Mathf.Min(tex.width, tex.height) / 2 - 1);
-        return Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f),
-            100f, 0, SpriteMeshType.FullRect, new Vector4(b, b, b, b));
-    }
-
     private static GameObject CreateRect(string name, Transform parent, Vector2 anchorMin, Vector2 anchorMax,
         Vector2 pivot, Vector2 pos, Vector2 size)
     {
-        GameObject go = new GameObject(name);
-        go.transform.SetParent(parent, false);
-        RectTransform rt = go.AddComponent<RectTransform>();
-        rt.anchorMin = anchorMin;
-        rt.anchorMax = anchorMax;
-        rt.pivot = pivot;
-        rt.anchoredPosition = pos;
-        rt.sizeDelta = size;
-        return go;
+        return WayangKelirUI.CreateRect(name, parent, anchorMin, anchorMax, pivot, pos, size);
     }
 
     private static void ApplyTapFeedback(Button btn)
     {
         if (btn == null) return;
-        ColorBlock cb = btn.colors;
-        cb.pressedColor = new Color(0.78f, 0.78f, 0.78f, 1f);
-        cb.fadeDuration = 0.08f;
-        btn.colors = cb;
-    }
-
-    private static GameObject CreateSlicedPill(string name, Transform parent, Vector2 anchorMin, Vector2 anchorMax,
-        Vector2 pivot, Vector2 pos, Vector2 size, UnityEngine.Events.UnityAction onClick, out Image imgOut)
-    {
-        GameObject go = CreateRect(name, parent, anchorMin, anchorMax, pivot, pos, size);
-        imgOut = go.AddComponent<Image>();
-        imgOut.type = Image.Type.Sliced;
-        imgOut.pixelsPerUnitMultiplier = 0.5f;
-        if (onClick != null)
-        {
-            Button btn = go.AddComponent<Button>();
-            ColorBlock cb = btn.colors;
-            cb.pressedColor = new Color(0.78f, 0.78f, 0.78f, 1f);
-            cb.fadeDuration = 0.08f;
-            btn.colors = cb;
-            btn.onClick.AddListener(onClick);
-        }
-        return go;
-    }
-
-    private static TMP_Text CreateIconSubLabel(string name, Transform parent, string text)
-    {
-        TMP_Text lbl = CreateLabel(name, parent, text, 14f, FontStyles.Bold, SoftGold);
-        RectTransform rt = lbl.GetComponent<RectTransform>();
-        rt.anchorMin = new Vector2(0.5f, 0f);
-        rt.anchorMax = new Vector2(0.5f, 0f);
-        rt.pivot = new Vector2(0.5f, 1f);
-        rt.anchoredPosition = new Vector2(0f, -4f);
-        rt.sizeDelta = new Vector2(96f, 22f);
-        return lbl;
+        btn.transition = Selectable.Transition.None;
+        WayangKelirUI.AttachTapFeedback(btn.gameObject);
     }
 
     private static TMP_Text CreateLabel(string name, Transform parent, string text, float fontSize,

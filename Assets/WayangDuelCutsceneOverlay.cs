@@ -1,10 +1,6 @@
 using TMPro;
 using UnityEngine;
-using UnityEngine.EventSystems;
 using UnityEngine.UI;
-#if ENABLE_INPUT_SYSTEM
-using UnityEngine.InputSystem.UI;
-#endif
 
 /// <summary>
 /// Unified Kelir Dalang Stage overlay for 2-card Wayang interactions over the live AR camera:
@@ -95,30 +91,40 @@ public class WayangDuelCutsceneOverlay : MonoBehaviour
     private Image danceBtnBorder;
     private TMP_Text danceBtnText;
 
-    // Procedural anti-aliased SDF sprites (shared and cached)
-    private static Sprite s_PlateFillSprite;
-    private static Sprite s_PlateBorderSprite;
-    private static Sprite s_BarShapeSprite;
+    // Cached label states to avoid per-frame string allocations
+    private string lastHpCharA = null;
+    private string lastHpCharB = null;
+    private int lastLeftPct = -1;
+    private int lastRightPct = -1;
+    private string lastCutAnt = null;
+    private string lastCutHero = null;
+    private int lastCutPhase = -1;
+    private int lastCutLang = -1;
+    private string lastResultWin = null;
+    private string lastResultLose = null;
+    private int lastResultLang = -1;
+    private int lastActionLang = -1;
+    private WayangPairInteraction.PairInteractionMode lastActionMode = (WayangPairInteraction.PairInteractionMode)(-1);
 
     private float letterboxAmount = 0f;
     private float targetLetterbox = 0f;
     private float clashPopTimer = 0f;
     private bool clashShownThisCutscene = false;
 
-    // Kelir Dalang Stage tokens (DESIGN.md)
-    private static readonly Color OuterTeak = new Color(0.071f, 0.051f, 0.035f, 0.98f);       // #120d09
-    private static readonly Color DrawerTeak = new Color(0.078f, 0.059f, 0.043f, 0.95f);      // #140f0b
-    private static readonly Color ControlSurface = new Color(0.094f, 0.071f, 0.047f, 0.95f);  // #18120c
-    private static readonly Color BlencongGlow = new Color(0.169f, 0.122f, 0.086f, 0.96f);    // #2b1f16
-    private static readonly Color BrassAccent = new Color(0.898f, 0.663f, 0.231f, 1.0f);      // #e5a93b
-    private static readonly Color BrassHairline = new Color(0.620f, 0.471f, 0.220f, 0.92f);   // #9e7838
-    private static readonly Color DividerRule = new Color(0.620f, 0.471f, 0.220f, 0.45f);
-    private static readonly Color QuietRule = new Color(0.196f, 0.153f, 0.106f, 0.95f);       // #32271b
-    private static readonly Color ParchmentIvory = new Color(0.969f, 0.937f, 0.886f, 1.0f);   // #f7efe2
-    private static readonly Color BodyParchment = new Color(0.898f, 0.867f, 0.816f, 1.0f);    // #e5ddd0
-    private static readonly Color MutedParchment = new Color(0.780f, 0.722f, 0.639f, 1.0f);   // #c7b8a3
-    private static readonly Color CrimsonEmber = new Color(0.710f, 0.220f, 0.165f, 1.0f);     // #b5382a
-    private static readonly Color TrackTrough = new Color(0.047f, 0.031f, 0.024f, 0.98f);     // #0c0806
+    // Kelir Dalang Stage tokens (shared via WayangKelirUI)
+    private static readonly Color OuterTeak = WayangKelirUI.OuterTeak;
+    private static readonly Color DrawerTeak = WayangKelirUI.DrawerTeak;
+    private static readonly Color ControlSurface = WayangKelirUI.ControlSurface;
+    private static readonly Color BlencongGlow = WayangKelirUI.BlencongGlow;
+    private static readonly Color BrassAccent = WayangKelirUI.BrassAccent;
+    private static readonly Color BrassHairline = WayangKelirUI.BrassHairline;
+    private static readonly Color DividerRule = WayangKelirUI.DividerRule;
+    private static readonly Color QuietRule = WayangKelirUI.QuietRule;
+    private static readonly Color ParchmentIvory = WayangKelirUI.ParchmentIvory;
+    private static readonly Color BodyParchment = WayangKelirUI.BodyParchment;
+    private static readonly Color MutedParchment = WayangKelirUI.MutedParchment;
+    private static readonly Color CrimsonEmber = WayangKelirUI.CrimsonEmber;
+    private static readonly Color TrackTrough = WayangKelirUI.TrackTrough;
     private static readonly Color TrailIvory = new Color(0.969f, 0.937f, 0.886f, 0.72f);
 
     private void Awake()
@@ -130,25 +136,13 @@ public class WayangDuelCutsceneOverlay : MonoBehaviour
         }
         instance = this;
         DontDestroyOnLoad(gameObject);
-        EnsureEventSystem();
+        WayangKelirUI.EnsureEventSystem();
         BuildUI();
     }
 
     private void OnDestroy()
     {
         if (instance == this) instance = null;
-    }
-
-    private static void EnsureEventSystem()
-    {
-        if (EventSystem.current != null) return;
-        var esGo = new GameObject("EventSystem");
-        esGo.AddComponent<EventSystem>();
-#if ENABLE_INPUT_SYSTEM
-        esGo.AddComponent<InputSystemUIInputModule>();
-#else
-        esGo.AddComponent<StandaloneInputModule>();
-#endif
     }
 
     private void BuildUI()
@@ -456,10 +450,14 @@ public class WayangDuelCutsceneOverlay : MonoBehaviour
             leftHitFlash = Mathf.Max(0f, leftHitFlash - dt * 5.5f);
             rightHitFlash = Mathf.Max(0f, rightHitFlash - dt * 5.5f);
 
-            leftNameText.text = (charAName ?? "").ToUpperInvariant();
-            rightNameText.text = (charBName ?? "").ToUpperInvariant();
-            leftPctText.text = $"{Mathf.RoundToInt(targetLeft * 100f)}%";
-            rightPctText.text = $"{Mathf.RoundToInt(targetRight * 100f)}%";
+            string cA = charAName ?? "";
+            string cB = charBName ?? "";
+            if (lastHpCharA != cA) { lastHpCharA = cA; leftNameText.text = cA.ToUpperInvariant(); }
+            if (lastHpCharB != cB) { lastHpCharB = cB; rightNameText.text = cB.ToUpperInvariant(); }
+            int lPct = Mathf.RoundToInt(targetLeft * 100f);
+            int rPct = Mathf.RoundToInt(targetRight * 100f);
+            if (lastLeftPct != lPct) { lastLeftPct = lPct; leftPctText.text = $"{lPct}%"; }
+            if (lastRightPct != rPct) { lastRightPct = rPct; rightPctText.text = $"{rPct}%"; }
 
             leftHpFill.fillAmount = smoothLeftHp;
             rightHpFill.fillAmount = smoothRightHp;
@@ -492,10 +490,18 @@ public class WayangDuelCutsceneOverlay : MonoBehaviour
             resultBannerGroup.alpha = ease;
 
             int lang = LanguageSwitcher.GlobalLanguageIndex;
-            string winUpper = (winnerName ?? "").ToUpperInvariant();
-            string loseUpper = (loserName ?? "").ToUpperInvariant();
-            resultTitleText.text = lang == 1 ? $"{winUpper} WINS!" : $"{winUpper} MENANG!";
-            resultSubText.text = lang == 1 ? $"{loseUpper} DEFEATED" : $"{loseUpper} KALAH";
+            string winRaw = winnerName ?? "";
+            string loseRaw = loserName ?? "";
+            if (lang != lastResultLang || winRaw != lastResultWin || loseRaw != lastResultLose)
+            {
+                lastResultLang = lang;
+                lastResultWin = winRaw;
+                lastResultLose = loseRaw;
+                string winUpper = winRaw.ToUpperInvariant();
+                string loseUpper = loseRaw.ToUpperInvariant();
+                resultTitleText.text = lang == 1 ? $"{winUpper} WINS!" : $"{winUpper} MENANG!";
+                resultSubText.text = lang == 1 ? $"{loseUpper} DEFEATED" : $"{loseUpper} KALAH";
+            }
         }
         wasShowingResult = showResult;
 
@@ -526,6 +532,10 @@ public class WayangDuelCutsceneOverlay : MonoBehaviour
     private void UpdateActionStripState(WayangPairInteraction.PairInteractionMode mode)
     {
         int lang = LanguageSwitcher.GlobalLanguageIndex;
+        if (mode == lastActionMode && lang == lastActionLang) return;
+        lastActionMode = mode;
+        lastActionLang = lang;
+
         bool isFighting = mode == WayangPairInteraction.PairInteractionMode.Fighting;
         bool isFinished = mode == WayangPairInteraction.PairInteractionMode.Finished;
         bool isDancing = mode == WayangPairInteraction.PairInteractionMode.Dancing;
@@ -561,8 +571,16 @@ public class WayangDuelCutsceneOverlay : MonoBehaviour
     private void UpdateCutsceneLabels(int phaseIndex, string antagonistName, string heroName)
     {
         int lang = LanguageSwitcher.GlobalLanguageIndex;
-        string ant = (antagonistName ?? "").ToUpperInvariant();
-        string hero = (heroName ?? "").ToUpperInvariant();
+        string rawAnt = antagonistName ?? "";
+        string rawHero = heroName ?? "";
+        if (phaseIndex == lastCutPhase && lang == lastCutLang && rawAnt == lastCutAnt && rawHero == lastCutHero) return;
+        lastCutPhase = phaseIndex;
+        lastCutLang = lang;
+        lastCutAnt = rawAnt;
+        lastCutHero = rawHero;
+
+        string ant = rawAnt.ToUpperInvariant();
+        string hero = rawHero.ToUpperInvariant();
         headerTitleText.text = $"{ant}  <color=#E5A93B>VS</color>  {hero}";
 
         if (phaseIndex == 0)
@@ -586,7 +604,7 @@ public class WayangDuelCutsceneOverlay : MonoBehaviour
         var btn = go.AddComponent<Button>();
         btn.transition = Selectable.Transition.None;
         btn.onClick.AddListener(onClick);
-        go.AddComponent<TapPressFeedback>();
+        WayangKelirUI.AttachTapFeedback(go);
 
         label = CreateText("Label", go.transform, "", 25f, textCol, Vector2.zero, Vector2.one);
         label.fontStyle = FontStyles.Bold;
@@ -750,93 +768,7 @@ public class WayangDuelCutsceneOverlay : MonoBehaviour
         return tmp;
     }
 
-    private static float SdRoundedBox(float x, float y, float halfW, float halfH, float radius)
-    {
-        float qx = Mathf.Abs(x) - halfW + radius;
-        float qy = Mathf.Abs(y) - halfH + radius;
-        return Mathf.Min(Mathf.Max(qx, qy), 0f) + Mathf.Sqrt(Mathf.Max(qx, 0f) * Mathf.Max(qx, 0f) + Mathf.Max(qy, 0f) * Mathf.Max(qy, 0f)) - radius;
-    }
-
-    private static Sprite CreateRoundedPlateSprite(int size, float radius, float borderWidth, bool borderOnly)
-    {
-        var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
-        tex.filterMode = FilterMode.Bilinear;
-        tex.wrapMode = TextureWrapMode.Clamp;
-        var pix = new Color[size * size];
-        float c = (size - 1) * 0.5f;
-        float half = size * 0.5f - 1f;
-
-        for (int y = 0; y < size; y++)
-        {
-            for (int x = 0; x < size; x++)
-            {
-                float d = SdRoundedBox(x - c, y - c, half, half, radius);
-                float alpha;
-                if (borderOnly)
-                {
-                    float outerA = Mathf.Clamp01(0.65f - d);
-                    float innerA = Mathf.Clamp01(0.65f - (d + borderWidth));
-                    alpha = Mathf.Clamp01(outerA - innerA);
-                }
-                else
-                {
-                    alpha = Mathf.Clamp01(0.65f - d);
-                }
-                pix[y * size + x] = alpha > 0f ? new Color(1f, 1f, 1f, alpha) : Color.clear;
-            }
-        }
-        tex.SetPixels(pix);
-        tex.Apply();
-        int slice = Mathf.CeilToInt(radius + 2f);
-        return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f, 0,
-            SpriteMeshType.FullRect, new Vector4(slice, slice, slice, slice));
-    }
-
-    private static Sprite GetPlateFillSprite()
-    {
-        if (s_PlateFillSprite == null)
-            s_PlateFillSprite = CreateRoundedPlateSprite(64, 12f, 2f, false);
-        return s_PlateFillSprite;
-    }
-
-    private static Sprite GetPlateBorderSprite()
-    {
-        if (s_PlateBorderSprite == null)
-            s_PlateBorderSprite = CreateRoundedPlateSprite(64, 12f, 2f, true);
-        return s_PlateBorderSprite;
-    }
-
-    private static Sprite GetBarShapeSprite()
-    {
-        if (s_BarShapeSprite == null)
-            s_BarShapeSprite = CreateRoundedPlateSprite(32, 4f, 1f, false);
-        return s_BarShapeSprite;
-    }
-
-    private sealed class TapPressFeedback : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IPointerExitHandler
-    {
-        private bool isPressed = false;
-        private float currentScale = 1f;
-
-        private void OnDisable()
-        {
-            isPressed = false;
-            currentScale = 1f;
-            transform.localScale = Vector3.one;
-        }
-
-        private void Update()
-        {
-            float target = isPressed ? 0.94f : 1f;
-            if (Mathf.Abs(currentScale - target) > 0.001f)
-            {
-                currentScale = Mathf.Lerp(currentScale, target, Mathf.Clamp01(Time.unscaledDeltaTime * 18f));
-                transform.localScale = Vector3.one * currentScale;
-            }
-        }
-
-        public void OnPointerDown(PointerEventData eventData) => isPressed = true;
-        public void OnPointerUp(PointerEventData eventData) => isPressed = false;
-        public void OnPointerExit(PointerEventData eventData) => isPressed = false;
-    }
+    private static Sprite GetPlateFillSprite() => WayangKelirUI.GetPlateFillSprite();
+    private static Sprite GetPlateBorderSprite() => WayangKelirUI.GetPlateBorderSprite();
+    private static Sprite GetBarShapeSprite() => WayangKelirUI.GetBarFillSprite();
 }

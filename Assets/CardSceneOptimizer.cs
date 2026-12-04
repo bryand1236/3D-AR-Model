@@ -18,6 +18,7 @@ using UnityMeshSimplifier;
 public static class CardSceneOptimizer
 {
     private static bool s_HasRun = false;
+    private static readonly List<Mesh> s_GeneratedMeshes = new List<Mesh>();
 
     public static void OptimizeScene()
     {
@@ -26,6 +27,28 @@ public static class CardSceneOptimizer
 
         OptimizeCardPropsAndFrames();
         AttachVisibilityControllers();
+        AttachSceneMeshCleanup();
+    }
+
+    private static void AttachSceneMeshCleanup()
+    {
+        if (s_GeneratedMeshes.Count == 0) return;
+        var cleanupGo = new GameObject("CardSceneOptimizer_MeshCleanup");
+        cleanupGo.hideFlags = HideFlags.HideInHierarchy;
+        cleanupGo.AddComponent<SceneMeshCleanup>();
+    }
+
+    private sealed class SceneMeshCleanup : MonoBehaviour
+    {
+        private void OnDestroy()
+        {
+            for (int i = 0; i < s_GeneratedMeshes.Count; i++)
+            {
+                if (s_GeneratedMeshes[i] != null) Object.Destroy(s_GeneratedMeshes[i]);
+            }
+            s_GeneratedMeshes.Clear();
+            s_HasRun = false;
+        }
     }
 
     private static void OptimizeCardPropsAndFrames()
@@ -86,6 +109,10 @@ public static class CardSceneOptimizer
                     if (!simplifiedSharedMeshes.TryGetValue(orig, out Mesh simplified))
                     {
                         simplified = SimplifySingleMesh(orig, 0.22f);
+                        if (simplified != null && simplified != orig)
+                        {
+                            s_GeneratedMeshes.Add(simplified);
+                        }
                         simplifiedSharedMeshes[orig] = simplified;
                     }
                     if (simplified != null && simplified != orig)
@@ -139,6 +166,10 @@ public static class CardSceneOptimizer
         if (cachedMesh == null)
         {
             BuildCombinedSimplifiedMesh(root, validFilters, quality, out cachedMesh, out cachedMats);
+            if (cachedMesh != null)
+            {
+                s_GeneratedMeshes.Add(cachedMesh);
+            }
         }
 
         if (cachedMesh == null || cachedMats == null || cachedMats.Length == 0) return;
@@ -429,6 +460,14 @@ public class CardVisibilityController : MonoBehaviour
             {
                 managedBehaviours[i].enabled = visible;
             }
+        }
+
+        if (!visible && ARAudioManager.ExistingInstance != null)
+        {
+            string charKey = (modelLoader != null && !string.IsNullOrEmpty(modelLoader.characterName))
+                ? modelLoader.characterName
+                : gameObject.name;
+            ARAudioManager.ExistingInstance.StopCharacterVoiceline(charKey);
         }
     }
 }

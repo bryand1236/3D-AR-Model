@@ -1,4 +1,314 @@
 mergeInto(LibraryManager.library, {
+    $WayangOpenSteppedExportDialog: function (opts) {
+        var modalId = opts.modalId || "wayang-save-modal";
+        var existingBar = document.getElementById("wayang-save-bar");
+        if (existingBar) existingBar.remove();
+        var existing = document.getElementById(modalId);
+        if (existing) {
+            if (typeof existing._wyCleanup === "function") existing._wyCleanup();
+            else existing.remove();
+        }
+
+        var lang = opts.lang | 0;
+        var isVideo = !!opts.isVideo;
+        var t = lang === 1
+            ? {
+                tabExport: isVideo ? "Export Video" : "Export Photo",
+                tabDetails: "File Details",
+                save: isVideo ? "Save Video" : "Save Photo",
+                close: "Cancel",
+                fileLbl: "Filename",
+                dimLbl: "Dimensions",
+                sizeLbl: "Format & Size",
+                ratioLbl: "Aspect Ratio",
+                closeAria: isVideo ? "Close save video dialog" : "Close save photo dialog"
+            }
+            : (lang === 2
+                ? {
+                    tabExport: isVideo ? "Ekspor Video" : "Ekspor Foto",
+                    tabDetails: "Rincian Berkas",
+                    save: isVideo ? "Simpen Video" : "Simpen Foto",
+                    close: "Batal",
+                    fileLbl: "Jeneng Berkas",
+                    dimLbl: "Dimensi",
+                    sizeLbl: "Format & Ukuran",
+                    ratioLbl: "Rasio",
+                    closeAria: isVideo ? "Tutup dialog simpen video" : "Tutup dialog simpen foto"
+                }
+                : {
+                    tabExport: isVideo ? "Ekspor Video" : "Ekspor Foto",
+                    tabDetails: "Detail Berkas",
+                    save: isVideo ? "Simpan Video" : "Simpan Foto",
+                    close: "Batal",
+                    fileLbl: "Nama Berkas",
+                    dimLbl: "Dimensi",
+                    sizeLbl: "Format & Ukuran",
+                    ratioLbl: "Rasio",
+                    closeAria: isVideo ? "Tutup dialog simpan video" : "Tutup dialog simpan foto"
+                });
+
+        if (!document.getElementById("wayang-stepped-export-css")) {
+            var styleEl = document.createElement("style");
+            styleEl.id = "wayang-stepped-export-css";
+            styleEl.textContent = [
+                "@keyframes wyDeckIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}",
+                ".wy-export-backdrop{position:fixed;inset:0;z-index:999999;display:flex;align-items:center;justify-content:center;background:rgba(10,7,5,0.88);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;touch-action:manipulation}",
+                ".wy-export-backdrop *{box-sizing:border-box}",
+                ".wy-shell{width:100%;height:100dvh;max-width:440px;max-height:860px;min-width:0;background:#120d09;display:flex;flex-direction:column;overflow:hidden;color:#f7efe2;animation:wyDeckIn .2s cubic-bezier(.16,1,.3,1) both;box-shadow:0 24px 64px rgba(0,0,0,0.72)}",
+                "@media (min-width:460px){.wy-shell{border:1px solid #32271b;border-radius:16px;height:min(92dvh,844px)}}",
+                ".wy-nav{height:64px;flex-shrink:0;padding:12px 18px;background:#140f0b;border-bottom:1px solid #32271b;display:flex;align-items:center;justify-content:space-between;gap:12px}",
+                ".wy-nav-title{font-size:19px;font-weight:700;line-height:1.2;color:#f7efe2;margin:0}",
+                ".wy-icon-btn{width:40px;height:40px;min-width:40px;border-radius:10px;background:#18120c;border:1px solid #32271b;color:#f7efe2;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0;transition:background-color .14s ease,border-color .14s ease}",
+                ".wy-icon-btn:hover{background:#7a241e;border-color:#9e7838}",
+                ".wy-body{flex:1;min-height:0;min-width:0;display:flex;flex-direction:column;overflow:hidden}",
+                ".wy-preview-band{flex:1;min-height:0;min-width:0;padding:16px;background:radial-gradient(circle at 50% 48%,#2b1f16,#120d09 78%);display:flex;align-items:center;justify-content:center;overflow:hidden}",
+                ".wy-frame{width:100%;height:100%;max-width:100%;max-height:100%;min-width:0;min-height:0;background:#0c0806;border:1px solid #9e7838;border-radius:12px;padding:10px;display:flex;align-items:center;justify-content:center;overflow:hidden}",
+                ".wy-media{max-width:100%;max-height:100%;width:auto;height:auto;min-width:0;min-height:0;object-fit:contain;border-radius:8px;display:block;-webkit-touch-callout:default}",
+                ".wy-deck{background:#140f0b;border-top:2px solid #e5a93b;padding:0 18px max(20px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px;flex-shrink:0}",
+                ".wy-tabs{display:flex;gap:20px;border-bottom:1px solid #32271b}",
+                ".wy-tab{appearance:none;background:none;border:none;border-bottom:2px solid transparent;padding:12px 2px;font-size:14px;cursor:pointer;font-family:inherit;margin-bottom:-1px;transition:color .14s ease,border-color .14s ease}",
+                ".wy-tab[aria-selected='true']{color:#f7efe2;font-weight:700;border-bottom-color:#e5a93b}",
+                ".wy-tab[aria-selected='false']{color:#c7b8a3;font-weight:600}",
+                ".wy-panel{display:flex;flex-direction:column;gap:11px;min-height:178px;justify-content:flex-start}",
+                ".wy-panel[hidden]{display:none}",
+                ".wy-spec-line{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:13px;color:#c7b8a3;font-variant-numeric:tabular-nums}",
+                ".wy-spec-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
+                ".wy-spec-res{white-space:nowrap;flex-shrink:0}",
+                ".wy-btn{appearance:none;min-height:48px;padding:10px 14px;border-radius:12px;font-family:inherit;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;text-decoration:none;transition:background-color .14s ease,border-color .14s ease,transform .1s ease}",
+                ".wy-btn:active{transform:scale(0.98)}",
+                ".wy-btn:focus-visible,.wy-icon-btn:focus-visible,.wy-tab:focus-visible{outline:2px solid #e5a93b;outline-offset:2px}",
+                ".wy-primary{background:#e5a93b;border:1px solid #e5a93b;color:#140f0b;font-size:15px}",
+                ".wy-primary:hover{background:#eeb956}",
+                ".wy-row{display:flex;gap:10px}",
+                ".wy-sec{flex:1;min-height:46px;background:#18120c;border:1px solid #9e7838;color:#f7efe2;font-size:14px}",
+                ".wy-sec:hover{background:#2b1f16;border-color:#e5a93b}",
+                ".wy-quiet{min-width:104px;min-height:46px;background:#18120c;border:1px solid #32271b;color:#c7b8a3;font-size:14px}",
+                ".wy-quiet:hover{background:#2b1f16;color:#f7efe2}",
+                ".wy-ledger{background:#18120c;border:1px solid #32271b;border-radius:10px;padding:4px 12px;display:flex;flex-direction:column}",
+                ".wy-ledger-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 0;font-size:13px;border-bottom:1px solid #32271b;font-variant-numeric:tabular-nums}",
+                ".wy-ledger-row:last-child{border-bottom:none}",
+                ".wy-ledger-lbl{color:#c7b8a3}",
+                ".wy-ledger-val{color:#f7efe2;font-weight:600;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:62%}",
+                "@media (min-width:700px) and (min-aspect-ratio:11/10){",
+                "  .wy-shell{max-width:860px;width:min(92vw,860px);height:min(86dvh,520px);border:1px solid #9e7838;border-radius:16px}",
+                "  .wy-body{flex-direction:row}",
+                "  .wy-preview-band{padding:22px}",
+                "  .wy-deck{width:356px;border-top:2px solid #e5a93b;border-left:1px solid #32271b;padding:0 20px 22px;justify-content:flex-start}",
+                "  .wy-panel{flex:1;justify-content:space-between;padding-top:16px}",
+                "}",
+                "@media (prefers-reduced-motion:reduce){.wy-shell{animation:none}.wy-btn,.wy-icon-btn,.wy-tab{transition:none}}"
+            ].join("");
+            document.head.appendChild(styleEl);
+        }
+
+        var modal = document.createElement("div");
+        modal.id = modalId;
+        modal.className = "wy-export-backdrop";
+        modal.setAttribute("role", "dialog");
+        modal.setAttribute("aria-modal", "true");
+        modal.setAttribute("aria-label", opts.title || "Save");
+
+        var stopProp = function (ev) { ev.stopPropagation(); };
+        modal.addEventListener("touchstart", stopProp, { passive: true });
+        modal.addEventListener("mousedown", stopProp);
+
+        var cleanup = function () {
+            document.removeEventListener("keydown", onEsc);
+            modal._wyCleanup = null;
+            if (typeof opts.onClose === "function") opts.onClose();
+            if (modal.parentNode) modal.parentNode.removeChild(modal);
+        };
+        modal._wyCleanup = cleanup;
+        var onEsc = function (ev) {
+            if (ev.key === "Escape") cleanup();
+        };
+        document.addEventListener("keydown", onEsc);
+        modal.addEventListener("click", function (ev) {
+            if (ev.target === modal) cleanup();
+        });
+
+        var shell = document.createElement("div");
+        shell.className = "wy-shell";
+
+        // 1. Top Navigation Bar
+        var nav = document.createElement("div");
+        nav.className = "wy-nav";
+        var navTitle = document.createElement("h2");
+        navTitle.className = "wy-nav-title";
+        navTitle.textContent = opts.title || "Simpan";
+        nav.appendChild(navTitle);
+
+        var closeBtn = document.createElement("button");
+        closeBtn.type = "button";
+        closeBtn.className = "wy-icon-btn";
+        closeBtn.setAttribute("aria-label", t.closeAria);
+        closeBtn.innerHTML = "<svg width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2.1' stroke-linecap='round'><line x1='6' y1='6' x2='18' y2='18'/><line x1='18' y1='6' x2='6' y2='18'/></svg>";
+        closeBtn.onclick = cleanup;
+        nav.appendChild(closeBtn);
+        shell.appendChild(nav);
+
+        // 2. Body (Preview Band + Stepped Export Deck)
+        var body = document.createElement("div");
+        body.className = "wy-body";
+
+        var previewBand = document.createElement("div");
+        previewBand.className = "wy-preview-band";
+        var frame = document.createElement("div");
+        frame.className = "wy-frame";
+        if (opts.mediaEl) {
+            opts.mediaEl.className = "wy-media";
+            frame.appendChild(opts.mediaEl);
+        }
+        previewBand.appendChild(frame);
+        body.appendChild(previewBand);
+
+        var deck = document.createElement("div");
+        deck.className = "wy-deck";
+
+        var tabs = document.createElement("div");
+        tabs.className = "wy-tabs";
+        tabs.setAttribute("role", "tablist");
+
+        var tabExport = document.createElement("button");
+        tabExport.type = "button";
+        tabExport.className = "wy-tab";
+        tabExport.setAttribute("role", "tab");
+        tabExport.setAttribute("aria-selected", "true");
+        tabExport.textContent = t.tabExport;
+
+        var tabDetails = document.createElement("button");
+        tabDetails.type = "button";
+        tabDetails.className = "wy-tab";
+        tabDetails.setAttribute("role", "tab");
+        tabDetails.setAttribute("aria-selected", "false");
+        tabDetails.textContent = t.tabDetails;
+
+        tabs.appendChild(tabExport);
+        tabs.appendChild(tabDetails);
+        deck.appendChild(tabs);
+
+        var exportPanel = document.createElement("div");
+        exportPanel.className = "wy-panel";
+        exportPanel.setAttribute("role", "tabpanel");
+
+        var detailsPanel = document.createElement("div");
+        detailsPanel.className = "wy-panel";
+        detailsPanel.setAttribute("role", "tabpanel");
+        detailsPanel.hidden = true;
+
+        var setTab = function (idx) {
+            var isExp = idx === 0;
+            tabExport.setAttribute("aria-selected", isExp ? "true" : "false");
+            tabDetails.setAttribute("aria-selected", !isExp ? "true" : "false");
+            exportPanel.hidden = !isExp;
+            detailsPanel.hidden = isExp;
+        };
+        tabExport.onclick = function () { setTab(0); };
+        tabDetails.onclick = function () { setTab(1); };
+        tabs.addEventListener("keydown", function (ev) {
+            if (ev.key === "ArrowRight" || ev.key === "ArrowLeft") {
+                var nextIdx = ev.key === "ArrowRight" ? 1 : 0;
+                setTab(nextIdx);
+                (nextIdx === 0 ? tabExport : tabDetails).focus();
+            }
+        });
+
+        // Export Panel content: Spec line + Primary CTA + [Secondary | Cancel] row
+        var specLine = document.createElement("div");
+        specLine.className = "wy-spec-line";
+        var specName = document.createElement("span");
+        specName.className = "wy-spec-name";
+        specName.textContent = opts.filename || "";
+        var specRes = document.createElement("span");
+        specRes.className = "wy-spec-res";
+        specRes.textContent = opts.specRight || "";
+        specLine.appendChild(specName);
+        specLine.appendChild(specRes);
+        exportPanel.appendChild(specLine);
+
+        var shareSvg = "<svg width='17' height='17' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' style='flex-shrink:0'><path d='M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7'/><polyline points='16 6 12 2 8 6'/><line x1='12' y1='2' x2='12' y2='15'/></svg>";
+        var downloadSvg = "<svg width='17' height='17' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' style='flex-shrink:0'><path d='M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4'/><polyline points='7 10 12 15 17 10'/><line x1='12' y1='15' x2='12' y2='3'/></svg>";
+
+        var actionsWrap = document.createElement("div");
+        actionsWrap.style.cssText = "display:flex;flex-direction:column;gap:10px;";
+
+        var primaryBtnEl = null;
+        if (opts.canShare && opts.shareFile) {
+            var shareBtn = document.createElement("button");
+            shareBtn.type = "button";
+            shareBtn.className = "wy-btn wy-primary";
+            shareBtn.innerHTML = shareSvg + "<span>" + t.save + "</span>";
+            shareBtn.onclick = function () {
+                navigator.share({ files: [opts.shareFile], title: opts.shareTitle || "Wayang AR" }).catch(function () {});
+            };
+            actionsWrap.appendChild(shareBtn);
+            primaryBtnEl = shareBtn;
+        } else {
+            var dlPrimary = document.createElement("a");
+            dlPrimary.className = "wy-btn wy-primary";
+            dlPrimary.href = opts.blobUrl;
+            dlPrimary.download = opts.filename;
+            dlPrimary.innerHTML = downloadSvg + "<span>" + t.save + "</span>";
+            actionsWrap.appendChild(dlPrimary);
+            primaryBtnEl = dlPrimary;
+        }
+
+        var cancelBtn = document.createElement("button");
+        cancelBtn.type = "button";
+        cancelBtn.className = "wy-btn wy-quiet";
+        cancelBtn.style.width = "100%";
+        cancelBtn.textContent = t.close;
+        cancelBtn.onclick = cleanup;
+        actionsWrap.appendChild(cancelBtn);
+        exportPanel.appendChild(actionsWrap);
+
+        // Details Panel content: Archival Metadata Ledger
+        var ledger = document.createElement("div");
+        ledger.className = "wy-ledger";
+        var addLedgerRow = function (lbl, val) {
+            var r = document.createElement("div");
+            r.className = "wy-ledger-row";
+            var lEl = document.createElement("span");
+            lEl.className = "wy-ledger-lbl";
+            lEl.textContent = lbl;
+            var vEl = document.createElement("span");
+            vEl.className = "wy-ledger-val";
+            vEl.textContent = val;
+            r.appendChild(lEl);
+            r.appendChild(vEl);
+            ledger.appendChild(r);
+            return vEl;
+        };
+        addLedgerRow(t.fileLbl, opts.filename || "");
+        var dimValEl = addLedgerRow(t.dimLbl, opts.dimValue || "-");
+        addLedgerRow(t.sizeLbl, opts.sizeValue || "-");
+        var ratioValEl = addLedgerRow(t.ratioLbl, opts.ratioValue || "-");
+        detailsPanel.appendChild(ledger);
+
+        deck.appendChild(exportPanel);
+        deck.appendChild(detailsPanel);
+        body.appendChild(deck);
+        shell.appendChild(body);
+        modal.appendChild(shell);
+        document.body.appendChild(modal);
+
+        if (primaryBtnEl && typeof primaryBtnEl.focus === "function") {
+            try { primaryBtnEl.focus({ preventScroll: true }); } catch (fErr) {}
+        }
+
+        return {
+            setDimensions: function (w, h) {
+                if (!w || !h) return;
+                var gcd = function (a, b) { return b ? gcd(b, a % b) : a; };
+                var g = gcd(w, h);
+                specRes.textContent = w + " \u00d7 " + h;
+                dimValEl.textContent = w + " \u00d7 " + h + " px";
+                ratioValEl.textContent = (w / g) + ":" + (h / g);
+            }
+        };
+    },
+
+    WayangSavePngToBrowser__deps: ["$WayangOpenSteppedExportDialog"],
     WayangSavePngToBrowser: function (ptr, size, filenamePtr, langIdx) {
         var filename = UTF8ToString(filenamePtr);
         var bytes = HEAPU8.subarray(ptr, ptr + size);
@@ -23,92 +333,23 @@ mergeInto(LibraryManager.library, {
 
         var lang = langIdx | 0;
         var strings = lang === 1
-            ? {
-                title: "Save Photo",
-                share: "Share / Save to Photos",
-                download: "Download PNG",
-                folder: "Choose Folder...",
-                close: "Close",
-                hint: "On mobile: tap Share -> Save Image, or press and hold the photo above."
-            }
+            ? { title: "Save Photo", share: "Share / Save to Photos", download: "Download PNG", folder: "Choose Folder...", cancel: "Discard" }
             : (lang === 2
-                ? {
-                    title: "Simpen Foto",
-                    share: "Bagikna / Simpen Galeri",
-                    download: "Undhuh PNG",
-                    folder: "Pilih Folder...",
-                    close: "Tutup",
-                    hint: "Ing HP: tutul Bagikna -> Simpen Gambar, utawa penet terus foto ing dhuwur."
-                }
-                : {
-                    title: "Simpan Foto",
-                    share: "Bagikan / Simpan ke Galeri",
-                    download: "Unduh PNG",
-                    folder: "Pilih Folder...",
-                    close: "Tutup",
-                    hint: "Di HP: ketuk Bagikan -> Simpan Gambar, atau tekan & tahan foto di atas."
-                });
+                ? { title: "Simpen Foto", share: "Bagikna / Simpen Galeri", download: "Undhuh PNG", folder: "Pilih Folder...", cancel: "Batal" }
+                : { title: "Simpan Foto", share: "Bagikan / Simpan ke Galeri", download: "Unduh PNG", folder: "Pilih Folder...", cancel: "Batal" });
 
-        var existingBar = document.getElementById("wayang-save-bar");
-        if (existingBar) existingBar.remove();
-        var existingModal = document.getElementById("wayang-save-modal");
-        if (existingModal) existingModal.remove();
-
-        var modal = document.createElement("div");
-        modal.id = "wayang-save-modal";
-        modal.style.cssText = [
-            "position:fixed",
-            "inset:0",
-            "z-index:999999",
-            "display:flex",
-            "align-items:center",
-            "justify-content:center",
-            "background:rgba(8,5,4,0.82)",
-            "padding:16px",
-            "font-family:sans-serif",
-            "touch-action:manipulation"
-        ].join(";");
-
-        var stopProp = function (ev) { ev.stopPropagation(); };
-        modal.addEventListener("touchstart", stopProp, { passive: true });
-        modal.addEventListener("mousedown", stopProp);
-
-        var card = document.createElement("div");
-        card.style.cssText = [
-            "background:rgba(24,14,9,0.98)",
-            "border:1px solid rgba(217,173,89,0.82)",
-            "border-radius:16px",
-            "padding:14px",
-            "max-width:380px",
-            "width:92vw",
-            "display:flex",
-            "flex-direction:column",
-            "gap:10px",
-            "color:#f5ead6",
-            "text-align:center",
-            "box-shadow:0 10px 32px rgba(0,0,0,0.65)"
-        ].join(";");
-
-        var heading = document.createElement("div");
-        heading.textContent = strings.title;
-        heading.style.cssText = "font-weight:bold;font-size:17px;color:#ffd05b;";
-        card.appendChild(heading);
+        if (window._wayangSaveBlobUrl) {
+            try { URL.revokeObjectURL(window._wayangSaveBlobUrl); } catch (rErr) {}
+        }
+        window._wayangSaveBlobUrl = blobUrl;
 
         var img = document.createElement("img");
         img.src = blobUrl;
         img.alt = filename;
-        img.style.cssText = [
-            "width:100%",
-            "max-height:52vh",
-            "object-fit:contain",
-            "border-radius:10px",
-            "background:#000",
-            "-webkit-touch-callout:default"
-        ].join(";");
-        card.appendChild(img);
 
-        var row = document.createElement("div");
-        row.style.cssText = "display:flex;gap:8px;justify-content:center;flex-wrap:wrap;";
+        var sizeKb = blob.size >= 1048576
+            ? (blob.size / 1048576).toFixed(1) + " MB"
+            : Math.max(1, Math.round(blob.size / 1024)) + " KB";
 
         var canShareFiles = false;
         var shareFile = null;
@@ -123,108 +364,45 @@ mergeInto(LibraryManager.library, {
             canShareFiles = false;
         }
 
-        if (canShareFiles && shareFile) {
-            var shareBtn = document.createElement("button");
-            shareBtn.type = "button";
-            shareBtn.textContent = strings.share;
-            shareBtn.style.cssText = [
-                "flex:1 1 100%",
-                "padding:11px 14px",
-                "border-radius:10px",
-                "border:none",
-                "background:#c96420",
-                "color:#fff",
-                "font-weight:bold",
-                "font-size:15px",
-                "cursor:pointer"
-            ].join(";");
-            shareBtn.onclick = function () {
-                navigator.share({ files: [shareFile], title: "Wayang AR" }).catch(function () {});
-            };
-            row.appendChild(shareBtn);
-        }
+        var ctrl = WayangOpenSteppedExportDialog({
+            modalId: "wayang-save-modal",
+            lang: lang,
+            isVideo: false,
+            title: strings.title,
+            filename: filename,
+            specRight: "PNG",
+            dimValue: "-",
+            sizeValue: "PNG \u00b7 " + sizeKb,
+            ratioValue: "-",
+            mediaEl: img,
+            blob: blob,
+            blobUrl: blobUrl,
+            canShare: canShareFiles,
+            shareFile: shareFile,
+            shareLabel: strings.share,
+            shareTitle: "Wayang AR",
+            downloadLabel: strings.download,
+            folderLabel: strings.folder,
+            cancelLabel: strings.cancel,
+            pickerTypes: [{ description: "PNG Image", accept: { "image/png": [".png"] } }],
+            onClose: function () {
+                try { img.removeAttribute("src"); } catch (imgErr) {}
+                try { URL.revokeObjectURL(blobUrl); } catch (rErr) {}
+                if (window._wayangSaveBlobUrl === blobUrl) window._wayangSaveBlobUrl = null;
+            }
+        });
 
-        var dlLink = document.createElement("a");
-        dlLink.href = blobUrl;
-        dlLink.download = filename;
-        dlLink.textContent = strings.download;
-        dlLink.style.cssText = [
-            "flex:1",
-            "min-width:120px",
-            "padding:10px 12px",
-            "border-radius:10px",
-            "background:" + (canShareFiles ? "#3b2316" : "#c96420"),
-            "border:1px solid rgba(217,173,89,0.65)",
-            "color:#fff",
-            "text-decoration:none",
-            "font-weight:bold",
-            "font-size:14px",
-            "cursor:pointer"
-        ].join(";");
-        row.appendChild(dlLink);
-
-        if (typeof window.showSaveFilePicker === "function") {
-            var folderBtn = document.createElement("button");
-            folderBtn.type = "button";
-            folderBtn.textContent = strings.folder;
-            folderBtn.style.cssText = [
-                "flex:1",
-                "min-width:120px",
-                "padding:10px 12px",
-                "border-radius:10px",
-                "border:1px solid rgba(217,173,89,0.7)",
-                "background:#2d1a10",
-                "color:#f5ead6",
-                "font-weight:bold",
-                "font-size:14px",
-                "cursor:pointer"
-            ].join(";");
-            folderBtn.onclick = function () {
-                window.showSaveFilePicker({
-                    suggestedName: filename,
-                    types: [{ description: "PNG Image", accept: { "image/png": [".png"] } }]
-                }).then(function (fileHandle) {
-                    return fileHandle.createWritable().then(function (writable) {
-                        return writable.write(blob).then(function () { return writable.close(); });
-                    });
-                }).then(function () {
-                    if (modal.parentNode) modal.parentNode.removeChild(modal);
-                    URL.revokeObjectURL(blobUrl);
-                }).catch(function () {});
-            };
-            row.appendChild(folderBtn);
-        }
-
-        var closeBtn = document.createElement("button");
-        closeBtn.type = "button";
-        closeBtn.textContent = strings.close;
-        closeBtn.style.cssText = [
-            "padding:10px 14px",
-            "border-radius:10px",
-            "border:1px solid rgba(255,255,255,0.22)",
-            "background:#1b110c",
-            "color:#d9c7a8",
-            "font-weight:bold",
-            "font-size:14px",
-            "cursor:pointer"
-        ].join(";");
-        closeBtn.onclick = function () {
-            if (modal.parentNode) modal.parentNode.removeChild(modal);
-            URL.revokeObjectURL(blobUrl);
+        img.onload = function () {
+            if (ctrl && img.naturalWidth && img.naturalHeight) {
+                ctrl.setDimensions(img.naturalWidth, img.naturalHeight);
+            }
         };
-        row.appendChild(closeBtn);
-
-        card.appendChild(row);
-
-        var hintEl = document.createElement("div");
-        hintEl.textContent = strings.hint;
-        hintEl.style.cssText = "font-size:12px;line-height:1.35;color:#d9c7a8;opacity:0.9;";
-        card.appendChild(hintEl);
-
-        modal.appendChild(card);
-        document.body.appendChild(modal);
+        if (img.complete && img.naturalWidth && img.naturalHeight) {
+            ctrl.setDimensions(img.naturalWidth, img.naturalHeight);
+        }
     },
 
+    WayangStartVideoRecording__deps: ["$WayangOpenSteppedExportDialog"],
     WayangStartVideoRecording: function (langIdx) {
         try {
             var unityCanvas = document.getElementById("unity-canvas") || document.querySelector("canvas");
@@ -347,6 +525,10 @@ mergeInto(LibraryManager.library, {
                 }
                 window._wayangStopPump = null;
                 try {
+                    if (proxyCanvas) {
+                        proxyCanvas.width = 0;
+                        proxyCanvas.height = 0;
+                    }
                     stream.getTracks().forEach(function (t) { t.stop(); });
                 } catch (tErr) {}
                 proxyCanvas = null;
@@ -384,54 +566,60 @@ mergeInto(LibraryManager.library, {
                         });
 
                 var existing = document.getElementById("wayang-video-modal");
-                if (existing) existing.remove();
-
-                var modal = document.createElement("div");
-                modal.id = "wayang-video-modal";
-                modal.style.cssText = [
-                    "position:fixed",
-                    "inset:0",
-                    "z-index:999999",
-                    "display:flex",
-                    "flex-direction:column",
-                    "align-items:center",
-                    "justify-content:center",
-                    "background:rgba(8,5,4,0.82)",
-                    "padding:16px",
-                    "font-family:sans-serif",
-                    "touch-action:manipulation"
-                ].join(";");
-
-                var stopProp = function (ev) { ev.stopPropagation(); };
-                modal.addEventListener("touchstart", stopProp, { passive: true });
-                modal.addEventListener("mousedown", stopProp);
-
-                var card = document.createElement("div");
-                card.style.cssText = [
-                    "background:rgba(24,14,9,0.98)",
-                    "border:1px solid rgba(217,173,89,0.82)",
-                    "border-radius:16px",
-                    "padding:14px",
-                    "max-width:380px",
-                    "width:92vw",
-                    "display:flex",
-                    "flex-direction:column",
-                    "gap:10px",
-                    "color:#f5ead6",
-                    "text-align:center",
-                    "box-shadow:0 10px 32px rgba(0,0,0,0.65)"
-                ].join(";");
+                if (existing) {
+                    if (typeof existing._wyCleanup === "function") existing._wyCleanup();
+                    else existing.remove();
+                }
+                if (window._wayangVideoBlobUrl) {
+                    try { URL.revokeObjectURL(window._wayangVideoBlobUrl); } catch (rErr) {}
+                    window._wayangVideoBlobUrl = null;
+                }
 
                 if (chunks.length === 0) {
+                    var modal = document.createElement("div");
+                    modal.id = "wayang-video-modal";
+                    modal.style.cssText = [
+                        "position:fixed",
+                        "inset:0",
+                        "z-index:999999",
+                        "display:flex",
+                        "flex-direction:column",
+                        "align-items:center",
+                        "justify-content:center",
+                        "background:rgba(10,7,5,0.84)",
+                        "padding:16px",
+                        "font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif",
+                        "touch-action:manipulation"
+                    ].join(";");
+
+                    var stopProp = function (ev) { ev.stopPropagation(); };
+                    modal.addEventListener("touchstart", stopProp, { passive: true });
+                    modal.addEventListener("mousedown", stopProp);
+
+                    var card = document.createElement("div");
+                    card.style.cssText = [
+                        "background:#140f0b",
+                        "border:1px solid #9e7838",
+                        "border-radius:14px",
+                        "padding:16px",
+                        "max-width:380px",
+                        "width:92vw",
+                        "display:flex",
+                        "flex-direction:column",
+                        "gap:10px",
+                        "color:#f7efe2",
+                        "text-align:center"
+                    ].join(";");
+
                     var warnText = document.createElement("div");
                     warnText.textContent = strings.empty;
-                    warnText.style.cssText = "font-size:14px;line-height:1.45;color:#ffd05b;padding:8px 4px;";
+                    warnText.style.cssText = "font-size:14px;line-height:1.45;color:#e5ddd0;padding:8px 4px;";
                     card.appendChild(warnText);
 
                     var okBtn = document.createElement("button");
                     okBtn.type = "button";
                     okBtn.textContent = strings.discard;
-                    okBtn.style.cssText = "padding:10px 14px;border-radius:10px;border:1px solid rgba(217,173,89,0.7);background:#b8571f;color:#fff;font-weight:bold;font-size:14px;cursor:pointer;";
+                    okBtn.style.cssText = "padding:11px 14px;border-radius:10px;border:none;background:#e5a93b;color:#140f0b;font-weight:700;font-size:14px;cursor:pointer;";
                     okBtn.onclick = function () { modal.remove(); };
                     card.appendChild(okBtn);
                     modal.appendChild(card);
@@ -440,15 +628,16 @@ mergeInto(LibraryManager.library, {
                 }
 
                 var blob = new Blob(chunks, { type: cleanMime });
+                chunks.length = 0;
+                if (recorder) {
+                    recorder.ondataavailable = null;
+                    recorder.onstop = null;
+                }
                 var blobUrl = URL.createObjectURL(blob);
+                window._wayangVideoBlobUrl = blobUrl;
                 var now = new Date();
                 var pad = function (n) { return n < 10 ? "0" + n : "" + n; };
                 var filename = "WayangAR_" + now.getFullYear() + pad(now.getMonth() + 1) + pad(now.getDate()) + "_" + pad(now.getHours()) + pad(now.getMinutes()) + pad(now.getSeconds()) + "." + ext;
-
-                var titleEl = document.createElement("div");
-                titleEl.textContent = strings.title;
-                titleEl.style.cssText = "font-weight:bold;font-size:17px;color:#ffd05b;";
-                card.appendChild(titleEl);
 
                 var vid = document.createElement("video");
                 vid.src = blobUrl;
@@ -459,11 +648,10 @@ mergeInto(LibraryManager.library, {
                 vid.playsInline = true;
                 vid.setAttribute("playsinline", "");
                 vid.setAttribute("webkit-playsinline", "");
-                vid.style.cssText = "width:100%;max-height:50vh;border-radius:10px;background:#000;";
-                card.appendChild(vid);
 
-                var row = document.createElement("div");
-                row.style.cssText = "display:flex;gap:8px;justify-content:center;flex-wrap:wrap;";
+                var sizeLabel = blob.size >= 1048576
+                    ? (blob.size / 1048576).toFixed(1) + " MB"
+                    : Math.max(1, Math.round(blob.size / 1024)) + " KB";
 
                 var canShareFiles = false;
                 var shareFile = null;
@@ -478,95 +666,57 @@ mergeInto(LibraryManager.library, {
                     canShareFiles = false;
                 }
 
-                if (canShareFiles && shareFile) {
-                    var shareBtn = document.createElement("button");
-                    shareBtn.type = "button";
-                    shareBtn.textContent = strings.share;
-                    shareBtn.style.cssText = [
-                        "flex:1 1 100%",
-                        "padding:11px 14px",
-                        "border-radius:10px",
-                        "border:none",
-                        "background:#c96420",
-                        "color:#fff",
-                        "font-weight:bold",
-                        "font-size:15px",
-                        "cursor:pointer"
-                    ].join(";");
-                    shareBtn.onclick = function () {
-                        navigator.share({ files: [shareFile], title: "Wayang AR Video" }).catch(function () {});
-                    };
-                    row.appendChild(shareBtn);
-                }
+                var ctrl = WayangOpenSteppedExportDialog({
+                    modalId: "wayang-video-modal",
+                    lang: l,
+                    isVideo: true,
+                    title: strings.title,
+                    filename: filename,
+                    specRight: ext.toUpperCase(),
+                    dimValue: "-",
+                    sizeValue: ext.toUpperCase() + " \u00b7 " + sizeLabel,
+                    ratioValue: "-",
+                    mediaEl: vid,
+                    blob: blob,
+                    blobUrl: blobUrl,
+                    canShare: canShareFiles,
+                    shareFile: shareFile,
+                    shareLabel: strings.share,
+                    shareTitle: "Wayang AR Video",
+                    downloadLabel: strings.download,
+                    folderLabel: strings.folder,
+                    cancelLabel: strings.discard,
+                    pickerTypes: [{ description: "Video", accept: { "video/webm": [".webm"], "video/mp4": [".mp4"] } }],
+                    onClose: function () {
+                        try {
+                            vid.pause();
+                            vid.removeAttribute("src");
+                            vid.load();
+                        } catch (vErr) {}
+                        try { URL.revokeObjectURL(blobUrl); } catch (rErr) {}
+                        if (window._wayangVideoBlobUrl === blobUrl) window._wayangVideoBlobUrl = null;
+                    }
+                });
 
-                var dl = document.createElement("a");
-                dl.href = blobUrl;
-                dl.download = filename;
-                dl.textContent = strings.download;
-                dl.style.cssText = [
-                    "flex:1",
-                    "min-width:110px",
-                    "padding:10px 12px",
-                    "border-radius:10px",
-                    "background:" + (canShareFiles ? "#3b2316" : "#c96420"),
-                    "border:1px solid rgba(217,173,89,0.65)",
-                    "color:#fff",
-                    "text-decoration:none",
-                    "font-weight:bold",
-                    "font-size:14px"
-                ].join(";");
-                row.appendChild(dl);
-
-                var cleanupModal = function () {
-                    try {
-                        vid.pause();
-                        vid.removeAttribute("src");
-                        vid.load();
-                    } catch (vErr) {}
-                    if (modal.parentNode) modal.parentNode.removeChild(modal);
-                    URL.revokeObjectURL(blobUrl);
+                vid.onloadedmetadata = function () {
+                    if (ctrl && vid.videoWidth && vid.videoHeight) {
+                        ctrl.setDimensions(vid.videoWidth, vid.videoHeight);
+                    }
                 };
-
-                if (typeof window.showSaveFilePicker === "function") {
-                    var folderBtn = document.createElement("button");
-                    folderBtn.type = "button";
-                    folderBtn.textContent = strings.folder;
-                    folderBtn.style.cssText = "flex:1;min-width:110px;padding:10px 12px;border-radius:10px;border:1px solid rgba(217,173,89,0.7);background:#2d1a10;color:#f5ead6;font-weight:bold;font-size:14px;cursor:pointer;";
-                    folderBtn.onclick = function () {
-                        window.showSaveFilePicker({
-                            suggestedName: filename,
-                            types: [{ description: "Video", accept: { "video/webm": [".webm"], "video/mp4": [".mp4"] } }]
-                        }).then(function (fh) {
-                            return fh.createWritable().then(function (w) {
-                                return w.write(blob).then(function () { return w.close(); });
-                            });
-                        }).then(cleanupModal).catch(function () {});
-                    };
-                    row.appendChild(folderBtn);
-                }
-
-                var discardBtn = document.createElement("button");
-                discardBtn.type = "button";
-                discardBtn.textContent = strings.discard;
-                discardBtn.style.cssText = "padding:10px 14px;border-radius:10px;border:1px solid rgba(255,255,255,0.22);background:#1b110c;color:#d9c7a8;font-weight:bold;font-size:14px;cursor:pointer;";
-                discardBtn.onclick = cleanupModal;
-                row.appendChild(discardBtn);
-
-                card.appendChild(row);
-
-                var hintEl = document.createElement("div");
-                hintEl.textContent = strings.hint;
-                hintEl.style.cssText = "font-size:12px;line-height:1.35;color:#d9c7a8;opacity:0.9;";
-                card.appendChild(hintEl);
-
-                modal.appendChild(card);
-                document.body.appendChild(modal);
             };
 
             window._wayangRecorder = recorder;
             recorder.start(250);
             return 1;
         } catch (err) {
+            if (typeof window._wayangStopPump === "function") {
+                try { window._wayangStopPump(); } catch (pErr) {}
+                window._wayangStopPump = null;
+            }
+            if (typeof stream !== "undefined" && stream && typeof stream.getTracks === "function") {
+                try { stream.getTracks().forEach(function (t) { t.stop(); }); } catch (tErr) {}
+            }
+            window._wayangRecorder = null;
             return 0;
         }
     },

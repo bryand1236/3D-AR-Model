@@ -136,6 +136,11 @@ Flat tonal layering with camera-lit 3D geometry. UI overlays do not cast diffuse
 ### Underline Character Tab Rail
 - **Style:** Borderless transparent hit areas (`64px` height, auto-sized to fit all 6 names unclipped on narrow portrait screens) with a sharp `4px` `#e5a93b` underline beneath the selected figure and `<` / `>` step controls (`Left`/`Right` arrow keyboard support included).
 
+### Stepped Kelir Print & Export Deck (`ARGuidanceHUD_UGUI` + `WayangScreenshotPlugin.jslib`)
+- **Structure:** Top darkroom navigation bar (`#140f0b` + `#32271b` rule, `Simpan Foto` / `Save Photo` title left, `×` close trigger right) over an unobstructed blencong-vignetted stage preview band (`#0c0806` matte frame with `#9e7838` border) and a `2px` `#e5a93b`-capped stepped deck (`#140f0b`).
+- **Tab Rail & Panels:** Interactive underline tabs switching cleanly between **Ekspor Foto / Export Photo** (tabular filename & pixel dimensions, sole `#e5a93b` primary save/share CTA, secondary download/copy-name trigger, quiet `#32271b` discard trigger) and **Detail Berkas / File Details** (real pixel dimensions, formatted PNG/video size, aspect ratio / save target, copy filename action).
+- **Responsive Orientation:** Vertical stacked deck (`342px` deck below stage frame) on mobile portrait; horizontal split (`58%` preview stage left, `42%` / `356px` stepped deck right) on desktop/mobile landscape.
+
 ## Do's and Don'ts
 
 ### Do:

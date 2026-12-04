@@ -143,13 +143,24 @@ public class ZapparTargetVisibilityHandler : MonoBehaviour
             if (managedBehaviours[i] != null) managedBehaviours[i].enabled = visible;
         }
 
-        if (!visible && childAudioSources != null)
+        if (!visible)
         {
-            for (int i = 0; i < childAudioSources.Length; i++)
+            if (ARAudioManager.ExistingInstance != null)
             {
-                if (childAudioSources[i] != null && childAudioSources[i].isPlaying)
+                string charKey = (modelLoader != null && !string.IsNullOrEmpty(modelLoader.characterName))
+                    ? modelLoader.characterName
+                    : gameObject.name;
+                ARAudioManager.ExistingInstance.StopCharacterVoiceline(charKey);
+            }
+
+            if (childAudioSources != null)
+            {
+                for (int i = 0; i < childAudioSources.Length; i++)
                 {
-                    childAudioSources[i].Pause();
+                    if (childAudioSources[i] != null && childAudioSources[i].isPlaying)
+                    {
+                        childAudioSources[i].Stop();
+                    }
                 }
             }
         }

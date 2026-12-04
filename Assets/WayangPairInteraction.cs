@@ -49,9 +49,11 @@ public class WayangPairInteraction : MonoBehaviour
     private bool autoHiddenForPair = false;
     private bool wasUserHideState = false;
 
-    // Dialogue cooldown tracking
+    // Dialogue cooldown & turn-taking tracking (so Wayangs speak one at a time)
     private float nextDialogueTime = 0f;
     private string lastDialoguePair = "";
+    private bool nextDialogueTurnIsA = true;
+    private float pendingDefeatBubbleTimer = -1f;
 
     // Stationary tracking for friendly character movement
     private Vector3 lastPosA;
@@ -163,6 +165,10 @@ public class WayangPairInteraction : MonoBehaviour
     {
         if (WayangCardGallery.IsOpen)
         {
+            if (ARAudioManager.Instance != null)
+            {
+                ARAudioManager.Instance.StopPairBackgroundMix();
+            }
             if (WayangDuelCutsceneOverlay.Instance != null)
             {
                 WayangDuelCutsceneOverlay.Instance.UpdatePairUI(false, currentMode, 2, "", 1f, "", 1f, "", "");
@@ -387,12 +393,12 @@ public class WayangPairInteraction : MonoBehaviour
         if (winnerLoader != null)
         {
             GetVictoryLine(winnerLoader.characterName, loserLoader != null ? loserLoader.characterName : "", out string wId, out string wEn, out string wJv);
-            ShowBubbleOnCharacter(winnerLoader, wId, wEn, wJv, 4.5f);
+            ShowBubbleOnCharacter(winnerLoader, wId, wEn, wJv, 3.0f);
         }
         if (loserLoader != null)
         {
-            GetDefeatLine(loserLoader.characterName, out string lId, out string lEn, out string lJv);
-            ShowBubbleOnCharacter(loserLoader, lId, lEn, lJv, 4.0f);
+            HideBubbleOnCharacter(loserLoader);
+            pendingDefeatBubbleTimer = 1.6f; // Stagger loser reply after winner line
         }
     }
 
@@ -411,6 +417,8 @@ public class WayangPairInteraction : MonoBehaviour
         lastCutscenePhase = -1;
         winnerLoader = null;
         loserLoader = null;
+        pendingDefeatBubbleTimer = -1f;
+        nextDialogueTurnIsA = true;
         stationaryTimer = 0f;
         currentApproachFactor = 0f;
 
@@ -478,6 +486,17 @@ public class WayangPairInteraction : MonoBehaviour
             {
                 SetAnimatorState(winnerLoader, WayangPuppetAnimator.InteractionState.Victory, loserLoader.LoadedModel.transform);
                 SetAnimatorState(loserLoader, WayangPuppetAnimator.InteractionState.Defeat, winnerLoader.LoadedModel.transform);
+
+                if (pendingDefeatBubbleTimer > 0f)
+                {
+                    pendingDefeatBubbleTimer -= Time.deltaTime;
+                    if (pendingDefeatBubbleTimer <= 0f)
+                    {
+                        pendingDefeatBubbleTimer = -1f;
+                        GetDefeatLine(loserLoader.characterName, out string lId, out string lEn, out string lJv);
+                        ShowBubbleOnCharacter(loserLoader, lId, lEn, lJv, 3.6f);
+                    }
+                }
             }
         }
         else if (currentMode == PairInteractionMode.Dancing)
@@ -486,6 +505,13 @@ public class WayangPairInteraction : MonoBehaviour
             SetAnimatorState(charB, WayangPuppetAnimator.InteractionState.Celebrating, charA.LoadedModel.transform);
             UpdateFriendlyApproach(charA, charB);
             TriggerRelationshipDialogue(charA, charB, RelationshipType.Good);
+        }
+
+        if (ARAudioManager.Instance != null)
+        {
+            bool shouldMixPairBgm = currentMode == PairInteractionMode.Fighting
+                || currentMode == PairInteractionMode.Dancing;
+            ARAudioManager.Instance.UpdatePairBackgroundMix(charA.characterName, charB.characterName, shouldMixPairBgm);
         }
 
         if (WayangDuelCutsceneOverlay.Instance != null)
@@ -556,11 +582,24 @@ public class WayangPairInteraction : MonoBehaviour
             winnerLoader = null;
             loserLoader = null;
             currentMode = PairInteractionMode.WaitingChoice;
+
+            if (ARAudioManager.Instance != null)
+            {
+                ARAudioManager.Instance.StopPairBackgroundMix();
+            }
         }
 
         if (WayangDuelCutsceneOverlay.Instance != null)
         {
             WayangDuelCutsceneOverlay.Instance.UpdatePairUI(false, currentMode, 2, "", 1f, "", 1f, "", "");
+        }
+    }
+
+    private void OnDisable()
+    {
+        if (ARAudioManager.Instance != null)
+        {
+            ARAudioManager.Instance.StopPairBackgroundMix();
         }
     }
 
@@ -721,14 +760,20 @@ public class WayangPairInteraction : MonoBehaviour
 
         if (Time.unscaledTime < nextDialogueTime && string.Equals(lastDialoguePair, pairKey)) return;
 
+        if (!string.Equals(lastDialoguePair, pairKey))
+        {
+            nextDialogueTurnIsA = true;
+        }
         lastDialoguePair = pairKey;
-        nextDialogueTime = Time.unscaledTime + 5.5f; // Re-trigger cooldown
+        nextDialogueTime = Time.unscaledTime + 3.2f; // Alternate speaker cleanly every 3.2s
 
-        GetDialogue(charA.characterName, charB.characterName, rel, out string idA, out string enA, out string jvA);
-        GetDialogue(charB.characterName, charA.characterName, rel, out string idB, out string enB, out string jvB);
+        RemoteModelLoader speaker = nextDialogueTurnIsA ? charA : charB;
+        RemoteModelLoader listener = nextDialogueTurnIsA ? charB : charA;
+        nextDialogueTurnIsA = !nextDialogueTurnIsA;
 
-        ShowBubbleOnCharacter(charA, idA, enA, jvA);
-        ShowBubbleOnCharacter(charB, idB, enB, jvB);
+        GetDialogue(speaker.characterName, listener.characterName, rel, out string id, out string en, out string jv);
+        HideBubbleOnCharacter(listener);
+        ShowBubbleOnCharacter(speaker, id, en, jv, 2.8f);
     }
 
     private static void ShowBubbleOnCharacter(RemoteModelLoader loader, string id, string en, string jv, float duration = 4.0f)

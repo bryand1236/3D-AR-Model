@@ -109,6 +109,11 @@ public class WayangCombatVFX : MonoBehaviour
     private void OnDestroy()
     {
         if (instance == this) instance = null;
+        if (pool != null)
+        {
+            pool.Clear();
+            pool = null;
+        }
         if (sharedQuadMesh != null) Destroy(sharedQuadMesh);
         if (ringMaterial != null) Destroy(ringMaterial);
         if (flashMaterial != null) Destroy(flashMaterial);

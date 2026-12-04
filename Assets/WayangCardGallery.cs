@@ -63,6 +63,7 @@ public class WayangCardGallery : MonoBehaviour
         public AudioClip audioClip;
         public GameObject cachedModelInstance;
         public GltfImport ownedGltfImport;
+        public bool isLoadingModel;
     }
 
     private readonly List<CardEntry> cards = new List<CardEntry>();
@@ -143,16 +144,42 @@ public class WayangCardGallery : MonoBehaviour
     private float dragHintAlpha = 1f;
     private RectTransform charTitleRt;
     private RectTransform descScrollRt;
+    private RectTransform titlePillRt;
+    private RectTransform topRightClusterRt;
+    private RectTransform langBtnRt;
+    private RectTransform closeBtnRt;
+    private RectTransform modeBtnRt;
+    private RectTransform modeIconRt;
+    private RectTransform modeTextRt;
+    private RectTransform soundBtnRt;
+    private RectTransform soundIconRt;
+    private RectTransform soundTextRt;
+    private RectTransform resetBtnRt;
+    private RectTransform resetIconRt;
+    private RectTransform resetTextRt;
+    private RectTransform dragHintRt;
+    private RectTransform loadingBadgeRt;
+    private RectTransform errorBadgeRt;
+    private RectTransform charBarRt;
+    private RectTransform prevTabBtnRt;
+    private RectTransform nextTabBtnRt;
+    private RectTransform stripRt;
+    private RectTransform railRuleRt;
+    private readonly List<LayoutElement> selectorLayoutElements = new List<LayoutElement>();
+    private readonly List<RectTransform> selectorRects = new List<RectTransform>();
     private TMP_Text charTitleText;
     private TMP_Text charDescText;
     private ScrollRect descScrollRect;
     private ScrollRect selectorScrollRect;
     private TMP_FontAsset defaultFontAsset;
 
+    private Material cardSlabMaterial;
     private static Texture2D galleryIconTex;
     private Sprite stagePillSprite;
     private Sprite stageOutlineSprite;
     private Sprite solidSquareSprite;
+    private readonly List<Texture2D> ownedTextures = new List<Texture2D>();
+    private readonly List<Sprite> ownedSprites = new List<Sprite>();
     private int lastLayoutWidth = -1;
     private int lastLayoutHeight = -1;
 
@@ -197,22 +224,72 @@ public class WayangCardGallery : MonoBehaviour
         LanguageSwitcher.OnGlobalLanguageChanged -= HandleGlobalLanguageChanged;
     }
 
-    private void OnDestroy()
+    public void ClearCachedModels()
     {
-        foreach (CardEntry entry in cards)
+        if (galleryAudioSource != null && galleryAudioSource.isPlaying)
         {
+            galleryAudioSource.Stop();
+        }
+        for (int i = 0; i < cards.Count; i++)
+        {
+            CardEntry entry = cards[i];
+            if (entry.cachedModelInstance != null)
+            {
+                Destroy(entry.cachedModelInstance);
+                entry.cachedModelInstance = null;
+            }
             if (entry.ownedGltfImport != null)
             {
                 entry.ownedGltfImport.Dispose();
                 entry.ownedGltfImport = null;
             }
         }
+    }
+
+    private void OnDestroy()
+    {
+        LanguageSwitcher.OnGlobalLanguageChanged -= HandleGlobalLanguageChanged;
+        ClearCachedModels();
+        cards.Clear();
+
+        if (kelirBackdropMaterial != null)
+        {
+            Destroy(kelirBackdropMaterial);
+            kelirBackdropMaterial = null;
+        }
+        if (cardSlabMaterial != null)
+        {
+            Destroy(cardSlabMaterial);
+            cardSlabMaterial = null;
+        }
+        for (int i = 0; i < ownedSprites.Count; i++)
+        {
+            if (ownedSprites[i] != null)
+            {
+                Texture2D backingTex = ownedSprites[i].texture;
+                Destroy(ownedSprites[i]);
+                if (backingTex != null) Destroy(backingTex);
+            }
+        }
+        ownedSprites.Clear();
+        stagePillSprite = null;
+        stageOutlineSprite = null;
+        solidSquareSprite = null;
+
+        for (int i = 0; i < ownedTextures.Count; i++)
+        {
+            if (ownedTextures[i] != null) Destroy(ownedTextures[i]);
+        }
+        ownedTextures.Clear();
+
         if (renderTexture != null)
         {
+            if (galleryCamera != null) galleryCamera.targetTexture = null;
             renderTexture.Release();
             Destroy(renderTexture);
             renderTexture = null;
         }
+        if (instance == this) instance = null;
     }
 
     public void Open(string preferredCharacterName = null)
@@ -339,6 +416,7 @@ public class WayangCardGallery : MonoBehaviour
 
     private void DiscoverCards()
     {
+        ClearCachedModels();
         cards.Clear();
         RemoteModelLoader[] loaders = FindObjectsByType<RemoteModelLoader>(FindObjectsInactive.Include);
         var seenKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -365,6 +443,10 @@ public class WayangCardGallery : MonoBehaviour
             {
                 AudioSource src = cardRoot.GetComponentInChildren<AudioSource>(true);
                 if (src != null) entry.audioClip = src.clip;
+            }
+            if (entry.audioClip == null && ARAudioManager.Instance != null)
+            {
+                entry.audioClip = ARAudioManager.Instance.LoadCharacterVoiceline(entry.characterName);
             }
 
             ExtractCardVisuals(cardRoot, entry);
@@ -473,7 +555,9 @@ public class WayangCardGallery : MonoBehaviour
         kelirBackdropRenderer = kelirGo.GetComponent<MeshRenderer>();
         Shader unlitShader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Texture") ?? Shader.Find("Standard");
         kelirBackdropMaterial = new Material(unlitShader);
-        kelirBackdropMaterial.mainTexture = MakeKelirBackdropTexture(256);
+        Texture2D kelirTex = MakeKelirBackdropTexture(256);
+        ownedTextures.Add(kelirTex);
+        kelirBackdropMaterial.mainTexture = kelirTex;
         kelirBackdropMaterial.color = Color.white;
         kelirBackdropRenderer.sharedMaterial = kelirBackdropMaterial;
         kelirBackdropRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
@@ -518,9 +602,9 @@ public class WayangCardGallery : MonoBehaviour
         Destroy(slab.GetComponent<Collider>());
         cardBodyRenderer = slab.GetComponent<MeshRenderer>();
         Shader litShader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
-        Material slabMat = new Material(litShader);
-        slabMat.color = new Color(0.14f, 0.09f, 0.06f, 1f);
-        cardBodyRenderer.sharedMaterial = slabMat;
+        cardSlabMaterial = new Material(litShader);
+        cardSlabMaterial.color = new Color(0.14f, 0.09f, 0.06f, 1f);
+        cardBodyRenderer.sharedMaterial = cardSlabMaterial;
 
         GameObject frontQuad = GameObject.CreatePrimitive(PrimitiveType.Quad);
         frontQuad.name = "GalleryCardFront";
@@ -552,13 +636,16 @@ public class WayangCardGallery : MonoBehaviour
     {
         if (galleryCamera == null || viewportImage == null) return;
 
-        int targetW = 720;
-        int targetH = 720;
+        bool isLandscape = Screen.width > Screen.height * 1.05f;
+        float stageFracH = isLandscape ? 1.0f : 0.62f;
+        int stagePixelH = Mathf.Clamp(Mathf.RoundToInt(Screen.height * stageFracH), 480, 1080);
+
+        int targetH = stagePixelH;
+        int targetW = targetH;
         if (viewportRect != null && viewportRect.rect.width > 20f && viewportRect.rect.height > 20f)
         {
             float aspect = viewportRect.rect.width / viewportRect.rect.height;
-            targetH = 720;
-            targetW = Mathf.Clamp(Mathf.RoundToInt(targetH * aspect), 360, 1280);
+            targetW = Mathf.Clamp(Mathf.RoundToInt(targetH * aspect), 360, 1440);
         }
 
         if (renderTexture == null || renderTexture.width != targetW || renderTexture.height != targetH)
@@ -865,90 +952,167 @@ public class WayangCardGallery : MonoBehaviour
             return;
         }
 
+        if (entry.isLoadingModel)
+        {
+            while (entry.isLoadingModel)
+            {
+                await Task.Yield();
+                if (this == null) return;
+            }
+            if (entry.cachedModelInstance != null)
+            {
+                if (version == loadVersion)
+                {
+                    SetLoadingBadge(false);
+                    SetErrorBadge(false);
+                }
+                entry.cachedModelInstance.SetActive(isOpen && version == loadVersion && !cardOnlyMode);
+                return;
+            }
+        }
+
+        entry.isLoadingModel = true;
         SetErrorBadge(false);
         SetLoadingBadge(true);
 
         GameObject loadedRoot = null;
+        GltfImport gltf = null;
 
-        // Fast path 1: Clone from live scene loader if already downloaded/instantiated
-        if (entry.loader != null && entry.loader.LoadedModel != null)
+        try
         {
-            loadedRoot = Instantiate(entry.loader.LoadedModel, modelMount, false);
-            loadedRoot.name = $"Gallery_{entry.characterName}_3D";
-        }
-        else
-        {
-            // Path 2: Load via local cache or download binary cleanly without interfering with AR target visibility
-            RemoteWayangConfig config = RemoteWayangConfig.Instance;
-            string cacheDirPath = Path.Combine(Application.persistentDataPath, "ModelCache");
-            string safeFileName = $"{entry.characterName}_{entry.modelFileName}".Replace(" ", "_");
-            string cachedFilePath = Path.Combine(cacheDirPath, safeFileName);
-            bool allowLocalCache = config == null || config.enableLocalDiskCache;
-#if UNITY_WEBGL && !UNITY_EDITOR
-            allowLocalCache = false;
-#endif
-            var gltf = new GltfImport();
-            bool gltfOk = false;
-
-            if (allowLocalCache && File.Exists(cachedFilePath))
+            // Fast path 1: Clone from live scene loader if already downloaded/instantiated
+            if (entry.loader != null && entry.loader.LoadedModel != null)
             {
-                gltfOk = await gltf.Load("file://" + cachedFilePath);
-            }
-            else if (config != null && !string.IsNullOrEmpty(entry.modelFileName))
-            {
-                string fullUrl = config.GetFullModelUrl(entry.characterName, entry.modelFileName);
-                if (!string.IsNullOrEmpty(fullUrl))
-                {
-                    using (UnityWebRequest req = UnityWebRequest.Get(fullUrl))
-                    {
-                        var op = req.SendWebRequest();
-                        while (!op.isDone)
-                        {
-                            await Task.Yield();
-                        }
-                        if (req.result == UnityWebRequest.Result.Success && req.downloadHandler.data != null)
-                        {
-                            gltfOk = await gltf.LoadGltfBinary(req.downloadHandler.data, new Uri(fullUrl));
-                        }
-                    }
-                }
-            }
-
-            if (gltfOk)
-            {
-                loadedRoot = new GameObject($"Gallery_{entry.characterName}_3D");
-                loadedRoot.transform.SetParent(modelMount, false);
-                var instantiator = new GameObjectInstantiator(gltf, loadedRoot.transform);
-                await gltf.InstantiateMainSceneAsync(instantiator);
-                entry.ownedGltfImport = gltf;
+                loadedRoot = Instantiate(entry.loader.LoadedModel, modelMount, false);
+                loadedRoot.name = $"Gallery_{entry.characterName}_3D";
             }
             else
             {
-                gltf.Dispose();
-                // Fallback: ask RemoteModelLoader directly and clone result if available
-                if (entry.loader != null)
+                // Path 2: Load via local cache or download binary cleanly without interfering with AR target visibility
+                RemoteWayangConfig config = RemoteWayangConfig.Instance;
+                string cacheDirPath = Path.Combine(Application.persistentDataPath, "ModelCache");
+                string safeFileName = $"{entry.characterName}_{entry.modelFileName}".Replace(" ", "_");
+                string cachedFilePath = Path.Combine(cacheDirPath, safeFileName);
+                bool allowLocalCache = config == null || config.enableLocalDiskCache;
+#if UNITY_WEBGL && !UNITY_EDITOR
+                allowLocalCache = false;
+#endif
+                gltf = new GltfImport();
+                bool gltfOk = false;
+
+                if (allowLocalCache && File.Exists(cachedFilePath))
                 {
-                    GameObject sceneModel = await entry.loader.EnsureModelLoadedAsync();
-                    if (sceneModel != null)
+                    gltfOk = await gltf.Load("file://" + cachedFilePath);
+                }
+                else if (config != null && !string.IsNullOrEmpty(entry.modelFileName))
+                {
+                    string fullUrl = config.GetFullModelUrl(entry.characterName, entry.modelFileName);
+                    if (!string.IsNullOrEmpty(fullUrl))
                     {
-                        loadedRoot = Instantiate(sceneModel, modelMount, false);
-                        loadedRoot.name = $"Gallery_{entry.characterName}_3D";
+                        using (UnityWebRequest req = UnityWebRequest.Get(fullUrl))
+                        {
+                            var op = req.SendWebRequest();
+                            while (!op.isDone)
+                            {
+                                await Task.Yield();
+                                if (this == null)
+                                {
+                                    gltf.Dispose();
+                                    gltf = null;
+                                    return;
+                                }
+                            }
+                            if (req.result == UnityWebRequest.Result.Success && req.downloadHandler.data != null)
+                            {
+                                gltfOk = await gltf.LoadGltfBinary(req.downloadHandler.data, new Uri(fullUrl));
+                            }
+                        }
+                    }
+                }
+
+                if (this == null)
+                {
+                    gltf.Dispose();
+                    gltf = null;
+                    return;
+                }
+
+                if (gltfOk)
+                {
+                    loadedRoot = new GameObject($"Gallery_{entry.characterName}_3D");
+                    loadedRoot.transform.SetParent(modelMount, false);
+                    var instantiator = new GameObjectInstantiator(gltf, loadedRoot.transform);
+                    await gltf.InstantiateMainSceneAsync(instantiator);
+                    if (this == null)
+                    {
+                        Destroy(loadedRoot);
+                        gltf.Dispose();
+                        gltf = null;
+                        return;
+                    }
+                    if (entry.ownedGltfImport != null)
+                    {
+                        gltf.Dispose();
+                        Destroy(loadedRoot);
+                        loadedRoot = entry.cachedModelInstance;
+                    }
+                    else
+                    {
+                        entry.ownedGltfImport = gltf;
+                    }
+                    gltf = null;
+                }
+                else
+                {
+                    gltf.Dispose();
+                    gltf = null;
+                    // Fallback: ask RemoteModelLoader directly and clone result if available
+                    if (entry.loader != null)
+                    {
+                        GameObject sceneModel = await entry.loader.EnsureModelLoadedAsync();
+                        if (this == null) return;
+                        if (sceneModel != null && entry.cachedModelInstance == null)
+                        {
+                            loadedRoot = Instantiate(sceneModel, modelMount, false);
+                            loadedRoot.name = $"Gallery_{entry.characterName}_3D";
+                        }
                     }
                 }
             }
-        }
 
-        if (loadedRoot != null)
-        {
-            PrepareGalleryModelInstance(loadedRoot, entry.characterName);
-            entry.cachedModelInstance = loadedRoot;
-            loadedRoot.SetActive(isOpen && version == loadVersion && !cardOnlyMode);
-        }
+            if (loadedRoot != null && entry.cachedModelInstance != loadedRoot)
+            {
+                if (entry.cachedModelInstance != null)
+                {
+                    Destroy(loadedRoot);
+                    loadedRoot = entry.cachedModelInstance;
+                }
+                else
+                {
+                    PrepareGalleryModelInstance(loadedRoot, entry.characterName);
+                    entry.cachedModelInstance = loadedRoot;
+                }
+                loadedRoot.SetActive(isOpen && version == loadVersion && !cardOnlyMode);
+            }
+            else if (entry.cachedModelInstance != null)
+            {
+                entry.cachedModelInstance.SetActive(isOpen && version == loadVersion && !cardOnlyMode);
+            }
 
-        if (version == loadVersion)
+            if (version == loadVersion)
+            {
+                SetLoadingBadge(false);
+                SetErrorBadge(entry.cachedModelInstance == null);
+            }
+        }
+        finally
         {
-            SetLoadingBadge(false);
-            SetErrorBadge(loadedRoot == null);
+            if (gltf != null)
+            {
+                gltf.Dispose();
+                gltf = null;
+            }
+            entry.isLoadingModel = false;
         }
     }
 
@@ -1060,6 +1224,9 @@ public class WayangCardGallery : MonoBehaviour
             }
             galleryAudioSource.clip = entry.audioClip;
             galleryAudioSource.volume = ARAudioManager.Instance != null ? ARAudioManager.Instance.characterLoadVolume : 1f;
+            galleryAudioSource.pitch = ARAudioManager.Instance != null
+                ? ARAudioManager.Instance.NextVariedVoicePitch()
+                : UnityEngine.Random.Range(0.89f, 1.13f);
             galleryAudioSource.Play();
             return;
         }
@@ -1128,9 +1295,21 @@ public class WayangCardGallery : MonoBehaviour
         }
         if (dragHintText != null)
         {
-            dragHintText.text = lang == 1
-                ? "Drag to spin 360° • Scroll/Pinch to zoom"
-                : (lang == 2 ? "Geser kanggo muter 360° • Cubit kanggo zoom" : "Geser untuk putar 360° • Cubit/Gulir zoom");
+            bool desktopHint = Screen.width > Screen.height * 1.05f;
+            if (desktopHint)
+            {
+                dragHintText.text = lang == 1
+                    ? "Drag to spin 360° • Scroll to zoom • Keys: <-/-> Switch, M Mode, R Reset, Space Sound, Esc Close"
+                    : (lang == 2
+                        ? "Geser muter 360° • Gulir zoom • Tombol: <-/-> Ganti, M Mode, R Reset, Spasi Swara, Esc Tutup"
+                        : "Geser putar 360° • Gulir zoom • Tombol: <-/-> Ganti, M Mode, R Reset, Spasi Suara, Esc Tutup");
+            }
+            else
+            {
+                dragHintText.text = lang == 1
+                    ? "Drag to spin 360° • Scroll/Pinch to zoom"
+                    : (lang == 2 ? "Geser kanggo muter 360° • Cubit kanggo zoom" : "Geser untuk putar 360° • Cubit/Gulir zoom");
+            }
         }
         if (emptyStateText != null)
         {
@@ -1226,15 +1405,20 @@ public class WayangCardGallery : MonoBehaviour
         selectorButtons.Clear();
         selectorUnderlines.Clear();
         selectorLabels.Clear();
+        selectorLayoutElements.Clear();
+        selectorRects.Clear();
 
         if (selectorStripContent == null) return;
+
+        bool compactLayout = Mathf.Min(Screen.width, Screen.height) < 900 || Application.isMobilePlatform || Screen.width <= Screen.height * 1.05f;
+        float tabH = compactLayout ? 64f : 64f;
 
         for (int i = 0; i < cards.Count; i++)
         {
             int idx = i;
             GameObject tabGo = CreateRect($"CardTab_{cards[i].characterName}", selectorStripContent,
                 new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0.5f, 0.5f),
-                Vector2.zero, new Vector2(150f, 64f));
+                Vector2.zero, new Vector2(150f, tabH));
 
             Image hitBg = tabGo.AddComponent<Image>();
             hitBg.color = new Color(1f, 1f, 1f, 0.001f);
@@ -1244,11 +1428,11 @@ public class WayangCardGallery : MonoBehaviour
             tabBtn.onClick.AddListener(() => SelectCard(idx, playAudio: true));
 
             LayoutElement le = tabGo.AddComponent<LayoutElement>();
-            le.minWidth = 68f;
-            le.preferredWidth = Mathf.Clamp(cards[i].characterName.Length * 13f + 22f, 72f, 152f);
-            le.minHeight = 64f;
+            le.minWidth = compactLayout ? 72f : 68f;
+            le.preferredWidth = Mathf.Clamp(cards[i].characterName.Length * 14f + 24f, 76f, 168f);
+            le.minHeight = tabH;
 
-            TMP_Text lbl = CreateTMP("Label", tabGo.transform, cards[i].characterName, 23f, FontStyles.Normal, MutedParchment);
+            TMP_Text lbl = CreateTMP("Label", tabGo.transform, cards[i].characterName, 24f, FontStyles.Normal, MutedParchment);
             RectTransform lblRt = lbl.GetComponent<RectTransform>();
             lblRt.offsetMin = new Vector2(6f, 6f);
             lblRt.offsetMax = new Vector2(-6f, 0f);
@@ -1264,6 +1448,8 @@ public class WayangCardGallery : MonoBehaviour
             selectorButtons.Add(tabBtn);
             selectorUnderlines.Add(ulImg);
             selectorLabels.Add(lbl);
+            selectorLayoutElements.Add(le);
+            selectorRects.Add(tabGo.GetComponent<RectTransform>());
         }
     }
 
@@ -1297,6 +1483,9 @@ public class WayangCardGallery : MonoBehaviour
         stagePillSprite = MakeRoundedSprite(48, 16, Color.white, Color.white, 0);
         stageOutlineSprite = MakeRoundedOutlineSprite(48, 16, 2);
         solidSquareSprite = MakeSolidSprite();
+        ownedSprites.Add(stagePillSprite);
+        ownedSprites.Add(stageOutlineSprite);
+        ownedSprites.Add(solidSquareSprite);
 
         GameObject canvasGo = new GameObject("WayangGalleryCanvas");
         canvasGo.transform.SetParent(transform, false);
@@ -1350,6 +1539,7 @@ public class WayangCardGallery : MonoBehaviour
         GameObject titlePill = CreateStageControl("TitlePill", stageAreaRt,
             new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
             new Vector2(28f, -24f), new Vector2(320f, 64f), ControlSurface, BrassHairline, null, out _, out _);
+        titlePillRt = titlePill.GetComponent<RectTransform>();
         headerTitleText = CreateTMP("HeaderTitle", titlePill.transform, "Galeri Kartu 3D", 28f, FontStyles.Bold, Ivory);
         RectTransform htRt = headerTitleText.GetComponent<RectTransform>();
         htRt.offsetMin = new Vector2(20f, 4f);
@@ -1359,6 +1549,7 @@ public class WayangCardGallery : MonoBehaviour
         GameObject rightCluster = CreateStageControl("TopRightCluster", stageAreaRt,
             new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
             new Vector2(-28f, -24f), new Vector2(284f, 64f), ControlSurface, BrassHairline, null, out _, out _);
+        topRightClusterRt = rightCluster.GetComponent<RectTransform>();
 
         counterText = CreateTMP("Counter", rightCluster.transform, "1 / 6", 24f, FontStyles.Bold, MutedParchment);
         counterText.alignment = TextAlignmentOptions.Center;
@@ -1375,6 +1566,7 @@ public class WayangCardGallery : MonoBehaviour
                 if (ARAudioManager.Instance != null) ARAudioManager.Instance.PlayButtonClick();
                 LanguageSwitcher.SetGlobalLanguage((LanguageSwitcher.GlobalLanguageIndex + 1) % 3);
             }, out _, out _);
+        langBtnRt = langBtnGo.GetComponent<RectTransform>();
         langBtnText = CreateTMP("LangTxt", langBtnGo.transform, "ID", 22f, FontStyles.Bold, Ivory);
 
         GameObject closeBtnGo = CreateStageControl("CloseBtn", rightCluster.transform,
@@ -1384,12 +1576,15 @@ public class WayangCardGallery : MonoBehaviour
                 if (ARAudioManager.Instance != null) ARAudioManager.Instance.PlayButtonClick();
                 Close();
             }, out Image closeBg, out Button closeBtn);
+        closeBtnRt = closeBtnGo.GetComponent<RectTransform>();
         ApplyButtonFeedback(closeBtn, new Color(0.14f, 0.10f, 0.07f, 0.01f), CloseHoverTint, CloseHoverTint);
         GameObject closeIconGo = CreateRect("CloseIcon", closeBtnGo.transform,
             new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
             Vector2.zero, new Vector2(24f, 24f));
         RawImage closeIcon = closeIconGo.AddComponent<RawImage>();
-        closeIcon.texture = MakeCloseIconTexture(48);
+        Texture2D closeIconTex = MakeCloseIconTexture(48);
+        ownedTextures.Add(closeIconTex);
+        closeIcon.texture = closeIconTex;
         closeIcon.color = Ivory;
         closeIcon.raycastTarget = false;
 
@@ -1398,41 +1593,49 @@ public class WayangCardGallery : MonoBehaviour
             new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f),
             new Vector2(24f, 24f), new Vector2(214f, 56f), ControlSurface, BrassHairline, ToggleViewMode,
             out modeToggleBg, out Button modeBtn);
+        modeBtnRt = modeGo.GetComponent<RectTransform>();
         ApplyButtonFeedback(modeBtn, ControlSurface, ControlSurfacePressed, ControlSurfacePressed);
 
         GameObject modeIconGo = CreateRect("ModeIcon", modeGo.transform,
             new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
             new Vector2(16f, 0f), new Vector2(26f, 26f));
+        modeIconRt = modeIconGo.GetComponent<RectTransform>();
         modeIconImg = modeIconGo.AddComponent<RawImage>();
-        modeIconImg.texture = MakeCardIconTexture(48);
+        Texture2D cardIconTex = MakeCardIconTexture(48);
+        ownedTextures.Add(cardIconTex);
+        modeIconImg.texture = cardIconTex;
         modeIconImg.color = Brass;
         modeIconImg.raycastTarget = false;
 
         modeToggleText = CreateTMP("ModeTxt", modeGo.transform, "Kartu Saja", 21f, FontStyles.Bold, Ivory);
         modeToggleText.alignment = TextAlignmentOptions.MidlineLeft;
-        RectTransform mtRt = modeToggleText.GetComponent<RectTransform>();
-        mtRt.offsetMin = new Vector2(52f, 4f);
-        mtRt.offsetMax = new Vector2(-12f, -4f);
+        modeTextRt = modeToggleText.GetComponent<RectTransform>();
+        modeTextRt.offsetMin = new Vector2(52f, 4f);
+        modeTextRt.offsetMax = new Vector2(-12f, -4f);
 
         soundBtnGo = CreateStageControl("SoundBtn", stageAreaRt,
             new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f),
             new Vector2(250f, 24f), new Vector2(166f, 56f), ControlSurface, BrassHairline, PlayCurrentCharacterSound,
             out soundBtnBg, out soundBtn);
+        soundBtnRt = soundBtnGo.GetComponent<RectTransform>();
         ApplyButtonFeedback(soundBtn, ControlSurface, ControlSurfacePressed, ControlSurfacePressed);
 
         GameObject soundIconGo = CreateRect("SoundIcon", soundBtnGo.transform,
             new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
             new Vector2(16f, 0f), new Vector2(26f, 26f));
+        soundIconRt = soundIconGo.GetComponent<RectTransform>();
         soundIconImg = soundIconGo.AddComponent<RawImage>();
-        soundIconImg.texture = MakeSpeakerIconTexture(48);
+        Texture2D speakerIconTex = MakeSpeakerIconTexture(48);
+        ownedTextures.Add(speakerIconTex);
+        soundIconImg.texture = speakerIconTex;
         soundIconImg.color = Brass;
         soundIconImg.raycastTarget = false;
 
         soundBtnText = CreateTMP("SoundTxt", soundBtnGo.transform, "Suara", 21f, FontStyles.Bold, Ivory);
         soundBtnText.alignment = TextAlignmentOptions.MidlineLeft;
-        RectTransform stRt = soundBtnText.GetComponent<RectTransform>();
-        stRt.offsetMin = new Vector2(52f, 4f);
-        stRt.offsetMax = new Vector2(-12f, -4f);
+        soundTextRt = soundBtnText.GetComponent<RectTransform>();
+        soundTextRt.offsetMin = new Vector2(52f, 4f);
+        soundTextRt.offsetMax = new Vector2(-12f, -4f);
 
         // Stage bottom-right camera reset trigger
         GameObject resetGo = CreateStageControl("ResetBtn", stageAreaRt,
@@ -1442,19 +1645,23 @@ public class WayangCardGallery : MonoBehaviour
                 if (ARAudioManager.Instance != null) ARAudioManager.Instance.PlayButtonClick();
                 ResetCameraView();
             }, out _, out Button resetBtn);
+        resetBtnRt = resetGo.GetComponent<RectTransform>();
         ApplyButtonFeedback(resetBtn, ControlSurface, ControlSurfacePressed, ControlSurfacePressed);
 
         resetBtnText = CreateTMP("ResetTxt", resetGo.transform, "Reset", 21f, FontStyles.Bold, Ivory);
         resetBtnText.alignment = TextAlignmentOptions.MidlineLeft;
-        RectTransform rtRt = resetBtnText.GetComponent<RectTransform>();
-        rtRt.offsetMin = new Vector2(18f, 4f);
-        rtRt.offsetMax = new Vector2(-46f, -4f);
+        resetTextRt = resetBtnText.GetComponent<RectTransform>();
+        resetTextRt.offsetMin = new Vector2(18f, 4f);
+        resetTextRt.offsetMax = new Vector2(-46f, -4f);
 
         GameObject resetIconGo = CreateRect("ResetIcon", resetGo.transform,
             new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f),
             new Vector2(-16f, 0f), new Vector2(24f, 24f));
+        resetIconRt = resetIconGo.GetComponent<RectTransform>();
         RawImage resetIconImg = resetIconGo.AddComponent<RawImage>();
-        resetIconImg.texture = MakeResetIconTexture(48);
+        Texture2D resetIconTex = MakeResetIconTexture(48);
+        ownedTextures.Add(resetIconTex);
+        resetIconImg.texture = resetIconTex;
         resetIconImg.color = Brass;
         resetIconImg.raycastTarget = false;
 
@@ -1463,6 +1670,7 @@ public class WayangCardGallery : MonoBehaviour
             new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
             new Vector2(0f, 96f), new Vector2(456f, 42f), new Color(0.071f, 0.051f, 0.035f, 0.88f), Color.clear,
             null, out Image dhBg, out _);
+        dragHintRt = dragHintScrimGo.GetComponent<RectTransform>();
         dhBg.raycastTarget = false;
         dragHintGroup = dragHintScrimGo.AddComponent<CanvasGroup>();
         dragHintText = CreateTMP("DragHint", dragHintScrimGo.transform,
@@ -1476,6 +1684,7 @@ public class WayangCardGallery : MonoBehaviour
             new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
             Vector2.zero, new Vector2(340f, 68f), new Color(0.078f, 0.059f, 0.043f, 0.94f), Brass,
             null, out Image loadBg, out _);
+        loadingBadgeRt = loadingBadgeGo.GetComponent<RectTransform>();
         loadBg.raycastTarget = false;
         loadingBadgeText = CreateTMP("LoadTxt", loadingBadgeGo.transform, "Memuat Model 3D...", 24f, FontStyles.Bold, Brass);
         loadingBadgeGo.SetActive(false);
@@ -1485,6 +1694,7 @@ public class WayangCardGallery : MonoBehaviour
             new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
             Vector2.zero, new Vector2(460f, 224f), new Color(0.078f, 0.059f, 0.043f, 0.97f), Brass,
             null, out Image errBg, out _);
+        errorBadgeRt = errorBadgeGo.GetComponent<RectTransform>();
         errBg.raycastTarget = true;
         errorBadgeText = CreateTMP("ErrTxt", errorBadgeGo.transform, "Model 3D gagal dimuat", 26f, FontStyles.Bold, Ivory);
         RectTransform errTxtRt = errorBadgeText.GetComponent<RectTransform>();
@@ -1544,10 +1754,12 @@ public class WayangCardGallery : MonoBehaviour
         GameObject charBar = CreateRect("CharacterTabBar", drawerAreaRt,
             new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f),
             new Vector2(0f, -10f), new Vector2(0f, 66f));
+        charBarRt = charBar.GetComponent<RectTransform>();
 
         GameObject prevGo = CreateRect("PrevTabBtn", charBar.transform,
             new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
             new Vector2(6f, 0f), new Vector2(44f, 62f));
+        prevTabBtnRt = prevGo.GetComponent<RectTransform>();
         Image prevHit = prevGo.AddComponent<Image>();
         prevHit.color = new Color(1f, 1f, 1f, 0.001f);
         Button prevBtn = prevGo.AddComponent<Button>();
@@ -1558,6 +1770,7 @@ public class WayangCardGallery : MonoBehaviour
         GameObject nextGo = CreateRect("NextTabBtn", charBar.transform,
             new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f),
             new Vector2(-6f, 0f), new Vector2(44f, 62f));
+        nextTabBtnRt = nextGo.GetComponent<RectTransform>();
         Image nextHit = nextGo.AddComponent<Image>();
         nextHit.color = new Color(1f, 1f, 1f, 0.001f);
         Button nextBtn = nextGo.AddComponent<Button>();
@@ -1567,7 +1780,7 @@ public class WayangCardGallery : MonoBehaviour
 
         GameObject stripGo = CreateRect("SelectorStrip", charBar.transform,
             Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
-        RectTransform stripRt = stripGo.GetComponent<RectTransform>();
+        stripRt = stripGo.GetComponent<RectTransform>();
         stripRt.offsetMin = new Vector2(50f, 0f);
         stripRt.offsetMax = new Vector2(-50f, 0f);
 
@@ -1600,6 +1813,7 @@ public class WayangCardGallery : MonoBehaviour
         GameObject railRuleGo = CreateRect("TabRailRule", drawerAreaRt,
             new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f),
             new Vector2(0f, -83f), new Vector2(-56f, 2f));
+        railRuleRt = railRuleGo.GetComponent<RectTransform>();
         Image railRuleImg = railRuleGo.AddComponent<Image>();
         railRuleImg.color = QuietRule;
         railRuleImg.raycastTarget = false;
@@ -1676,26 +1890,148 @@ public class WayangCardGallery : MonoBehaviour
         lastLayoutHeight = Screen.height;
 
         bool isLandscape = Screen.width > Screen.height * 1.05f;
+        bool isMobileLandscape = isLandscape && (Application.isMobilePlatform || Screen.height < 900);
+
         if (canvasScaler != null)
         {
-            canvasScaler.referenceResolution = isLandscape ? new Vector2(1920f, 1080f) : new Vector2(1080f, 1920f);
-            canvasScaler.matchWidthOrHeight = isLandscape ? 0.5f : 0.25f;
+            if (!isLandscape)
+            {
+                // Mobile portrait size step (~520px reference) for comfortable >=44px tap targets & readable copy
+                canvasScaler.referenceResolution = new Vector2(520f, 924f);
+                canvasScaler.matchWidthOrHeight = 0.20f;
+            }
+            else if (isMobileLandscape)
+            {
+                canvasScaler.referenceResolution = new Vector2(1080f, 608f);
+                canvasScaler.matchWidthOrHeight = 0.5f;
+            }
+            else
+            {
+                canvasScaler.referenceResolution = new Vector2(1920f, 1080f);
+                canvasScaler.matchWidthOrHeight = 0.5f;
+            }
         }
+
+        float portraitStageFloor = 0.40f;
+        float landscapeSplitX = isMobileLandscape ? 0.56f : 0.58f;
 
         if (stageAreaRt != null)
         {
-            stageAreaRt.anchorMin = isLandscape ? new Vector2(0f, 0f) : new Vector2(0f, 0.34f);
-            stageAreaRt.anchorMax = isLandscape ? new Vector2(0.58f, 1f) : new Vector2(1f, 1f);
+            stageAreaRt.anchorMin = isLandscape ? new Vector2(0f, 0f) : new Vector2(0f, portraitStageFloor);
+            stageAreaRt.anchorMax = isLandscape ? new Vector2(landscapeSplitX, 1f) : new Vector2(1f, 1f);
             stageAreaRt.offsetMin = Vector2.zero;
             stageAreaRt.offsetMax = Vector2.zero;
         }
 
         if (drawerAreaRt != null)
         {
-            drawerAreaRt.anchorMin = isLandscape ? new Vector2(0.58f, 0f) : new Vector2(0f, 0f);
-            drawerAreaRt.anchorMax = isLandscape ? new Vector2(1f, 1f) : new Vector2(1f, 0.34f);
+            drawerAreaRt.anchorMin = isLandscape ? new Vector2(landscapeSplitX, 0f) : new Vector2(0f, 0f);
+            drawerAreaRt.anchorMax = isLandscape ? new Vector2(1f, 1f) : new Vector2(1f, portraitStageFloor);
             drawerAreaRt.offsetMin = Vector2.zero;
             drawerAreaRt.offsetMax = Vector2.zero;
+        }
+
+        bool compactStage = !isLandscape || isMobileLandscape;
+        float barH = !isLandscape ? 60f : 64f;
+        float sidePad = !isLandscape ? 14f : (isMobileLandscape ? 18f : 28f);
+        float topPad = !isLandscape ? 14f : (isMobileLandscape ? 16f : 24f);
+        float bottomPad = !isLandscape ? 16f : (isMobileLandscape ? 16f : 24f);
+        float btnH = !isLandscape ? 60f : (isMobileLandscape ? 60f : 56f);
+
+        if (titlePillRt != null)
+        {
+            titlePillRt.anchoredPosition = new Vector2(sidePad, -topPad);
+            titlePillRt.sizeDelta = new Vector2(!isLandscape ? 220f : (isMobileLandscape ? 248f : 320f), barH);
+        }
+        if (headerTitleText != null)
+        {
+            headerTitleText.fontSizeMax = !isLandscape ? 22f : (isMobileLandscape ? 23f : 28f);
+        }
+
+        if (topRightClusterRt != null)
+        {
+            topRightClusterRt.anchoredPosition = new Vector2(-sidePad, -topPad);
+            topRightClusterRt.sizeDelta = new Vector2(!isLandscape ? 236f : (isMobileLandscape ? 252f : 284f), barH);
+        }
+        if (counterText != null) counterText.fontSizeMax = compactStage ? 21f : 24f;
+        if (langBtnRt != null) langBtnRt.sizeDelta = new Vector2(!isLandscape ? 66f : (compactStage ? 72f : 78f), 46f);
+        if (langBtnText != null) langBtnText.fontSizeMax = compactStage ? 20f : 22f;
+        if (closeBtnRt != null) closeBtnRt.sizeDelta = new Vector2(!isLandscape ? 54f : (compactStage ? 62f : 68f), 48f);
+
+        float modeW = !isLandscape ? 176f : (isMobileLandscape ? 196f : 214f);
+        float soundW = !isLandscape ? 144f : (isMobileLandscape ? 156f : 166f);
+        float resetW = !isLandscape ? 132f : (isMobileLandscape ? 144f : 156f);
+        float actionGap = !isLandscape ? 10f : 12f;
+
+        if (modeBtnRt != null)
+        {
+            modeBtnRt.anchoredPosition = new Vector2(sidePad, bottomPad);
+            modeBtnRt.sizeDelta = new Vector2(modeW, btnH);
+        }
+        if (soundBtnRt != null)
+        {
+            soundBtnRt.anchoredPosition = new Vector2(sidePad + modeW + actionGap, bottomPad);
+            soundBtnRt.sizeDelta = new Vector2(soundW, btnH);
+        }
+        if (resetBtnRt != null)
+        {
+            resetBtnRt.anchoredPosition = new Vector2(-sidePad, bottomPad);
+            resetBtnRt.sizeDelta = new Vector2(resetW, btnH);
+        }
+
+        float actionFontMax = compactStage ? 21f : 21f;
+        if (modeToggleText != null) modeToggleText.fontSizeMax = actionFontMax;
+        if (soundBtnText != null) soundBtnText.fontSizeMax = actionFontMax;
+        if (resetBtnText != null) resetBtnText.fontSizeMax = actionFontMax;
+
+        if (dragHintRt != null)
+        {
+            dragHintRt.anchoredPosition = new Vector2(0f, bottomPad + btnH + 16f);
+            dragHintRt.sizeDelta = new Vector2(!isLandscape ? 430f : (isMobileLandscape ? 420f : 456f), compactStage ? 44f : 42f);
+        }
+        if (dragHintText != null) dragHintText.fontSizeMax = compactStage ? 18.5f : 19f;
+        if (loadingBadgeRt != null) loadingBadgeRt.sizeDelta = new Vector2(compactStage ? 320f : 340f, 68f);
+        if (errorBadgeRt != null) errorBadgeRt.sizeDelta = new Vector2(compactStage ? 430f : 460f, 224f);
+
+        // Drawer responsive rhythm so mobile portrait tabs + biography copy stay roomy & crisp
+        float drawerSidePad = !isLandscape ? 22f : (isMobileLandscape ? 24f : 32f);
+        if (charBarRt != null)
+        {
+            charBarRt.anchoredPosition = new Vector2(0f, compactStage ? -8f : -10f);
+            charBarRt.sizeDelta = new Vector2(0f, compactStage ? 66f : 66f);
+        }
+        if (prevTabBtnRt != null) prevTabBtnRt.sizeDelta = new Vector2(compactStage ? 48f : 44f, 62f);
+        if (nextTabBtnRt != null) nextTabBtnRt.sizeDelta = new Vector2(compactStage ? 48f : 44f, 62f);
+        if (stripRt != null)
+        {
+            float arrowClear = compactStage ? 54f : 50f;
+            stripRt.offsetMin = new Vector2(arrowClear, 0f);
+            stripRt.offsetMax = new Vector2(-arrowClear, 0f);
+        }
+        if (railRuleRt != null)
+        {
+            railRuleRt.anchoredPosition = new Vector2(0f, compactStage ? -78f : -83f);
+            railRuleRt.sizeDelta = new Vector2(-drawerSidePad * 2f, 2f);
+        }
+        if (charTitleRt != null)
+        {
+            charTitleRt.anchoredPosition = new Vector2(0f, compactStage ? -94f : -106f);
+            charTitleRt.sizeDelta = new Vector2(-drawerSidePad * 2f, compactStage ? 54f : 60f);
+        }
+        if (charTitleText != null)
+        {
+            charTitleText.fontSizeMax = !isLandscape ? 38f : (isMobileLandscape ? 38f : 46f);
+        }
+        if (descScrollRt != null)
+        {
+            descScrollRt.offsetMin = new Vector2(drawerSidePad, compactStage ? 16f : 20f);
+            descScrollRt.offsetMax = new Vector2(-(drawerSidePad - 8f), compactStage ? -156f : -176f);
+        }
+        if (charDescText != null)
+        {
+            charDescText.fontSize = !isLandscape ? 25f : (isMobileLandscape ? 24f : 27f);
+            charDescText.fontSizeMax = charDescText.fontSize;
+            charDescText.fontSizeMin = 17f;
         }
 
         if (drawerBgImg != null)

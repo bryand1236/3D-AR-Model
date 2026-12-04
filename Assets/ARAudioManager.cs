@@ -10,6 +10,7 @@ using UnityEngine;
 public class ARAudioManager : MonoBehaviour
 {
     private static ARAudioManager instance;
+    public static ARAudioManager ExistingInstance => instance;
     public static ARAudioManager Instance
     {
         get
@@ -21,7 +22,7 @@ public class ARAudioManager : MonoBehaviour
                 {
                     var go = new GameObject("ARAudioManager");
                     instance = go.AddComponent<ARAudioManager>();
-                    DontDestroyOnLoad(go);
+                    if (Application.isPlaying) DontDestroyOnLoad(go);
                 }
             }
             return instance;
@@ -35,7 +36,7 @@ public class ARAudioManager : MonoBehaviour
         {
             var go = new GameObject("ARAudioManager");
             go.AddComponent<ARAudioManager>();
-            DontDestroyOnLoad(go);
+            if (Application.isPlaying) DontDestroyOnLoad(go);
         }
     }
 
@@ -63,8 +64,39 @@ public class ARAudioManager : MonoBehaviour
     [Range(0f, 1f)] public float combatWhooshVolume = 0.34f;
     [Range(0f, 1f)] public float duelCueVolume = 0.85f;
 
+    [Header("Voiceline & Pair Interaction Mix")]
+    [Range(0.75f, 1.0f)] public float voicelineMinPitch = 0.89f;
+    [Range(1.0f, 1.30f)] public float voicelineMaxPitch = 1.13f;
+    [Range(0f, 1f)] public float pairBgmVolume = 0.36f;
+    public float pairBgmFadeInSeconds = 0.45f;
+    public float pairBgmFadeOutSeconds = 0.55f;
+
+    private struct QueuedVoice
+    {
+        public string key;
+        public AudioClip clip;
+        public float volume;
+    }
+
     private AudioSource audioSource;
+    private AudioSource voiceSource;
+    private string activeVoiceKey = "";
+    private float lastVoicePitch = 1.0f;
+    private float voiceQueueGapTimer = 0f;
+    private const float VOICE_TURN_GAP = 0.22f;
+    private readonly List<QueuedVoice> pendingVoiceQueue = new List<QueuedVoice>();
+    private readonly HashSet<string> activeAppearedVoiceKeys = new HashSet<string>(System.StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, AudioClip> characterClipCache = new Dictionary<string, AudioClip>(System.StringComparer.OrdinalIgnoreCase);
+
+    private AudioSource pairBgmSourceA;
+    private AudioSource pairBgmSourceB;
+    private readonly Dictionary<string, AudioClip> pairBgmClipCache = new Dictionary<string, AudioClip>(System.StringComparer.OrdinalIgnoreCase);
+    private string activePairCharA = "";
+    private string activePairCharB = "";
+    private bool pairBgmTargetActive = false;
+    private float pairBgmFade01 = 0f;
+    private float pairBgmMixClock = 0f;
+    private bool needsPairClipsSwap = false;
     private AudioClip[] lightHitClips;
     private AudioClip[] heavyHitClips;
     private AudioClip[] whooshClips;
@@ -112,6 +144,41 @@ public class ARAudioManager : MonoBehaviour
         audioSource.mute = false;
         audioSource.volume = 1f;
         audioSource.enabled = true;
+    }
+
+    void OnDestroy()
+    {
+        DestroyClipArray(ref lightHitClips);
+        DestroyClipArray(ref heavyHitClips);
+        DestroyClipArray(ref whooshClips);
+        DestroySingleClip(ref duelChallengeClip);
+        DestroySingleClip(ref duelAcceptClip);
+        DestroySingleClip(ref duelStartClip);
+        DestroySingleClip(ref duelVictoryClip);
+        pendingVoiceQueue.Clear();
+        activeAppearedVoiceKeys.Clear();
+        characterClipCache.Clear();
+        pairBgmClipCache.Clear();
+        if (instance == this) instance = null;
+    }
+
+    private static void DestroyClipArray(ref AudioClip[] clips)
+    {
+        if (clips == null) return;
+        for (int i = 0; i < clips.Length; i++)
+        {
+            if (clips[i] != null) Destroy(clips[i]);
+        }
+        clips = null;
+    }
+
+    private static void DestroySingleClip(ref AudioClip clip)
+    {
+        if (clip != null)
+        {
+            Destroy(clip);
+            clip = null;
+        }
     }
 
     private void LoadClipsIfNeeded()
@@ -213,36 +280,424 @@ public class ARAudioManager : MonoBehaviour
         }
     }
 
-    /// <summary>
-    /// Plays a character-specific sound effect when a Wayang 3D model finishes loading.
-    /// Looks up Assets/Resources/Audio/Wayang/<characterName> (returns quietly if not yet added).
-    /// </summary>
-    public void PlayCharacterLoadSound(string characterName)
+    public static string NormalizeCharacterKey(string raw)
     {
-        if (string.IsNullOrEmpty(characterName)) return;
-        string key = characterName.Trim();
+        if (string.IsNullOrEmpty(raw)) return string.Empty;
+        string s = raw.Trim();
+        if (s.EndsWith("(Clone)", System.StringComparison.OrdinalIgnoreCase))
+            s = s.Substring(0, s.Length - 7).Trim();
+        if (s.EndsWith(" 3D", System.StringComparison.OrdinalIgnoreCase) || s.EndsWith("_3D", System.StringComparison.OrdinalIgnoreCase))
+            s = s.Substring(0, s.Length - 3).Trim();
+
+        string lower = s.ToLowerInvariant();
+        if (lower.Contains("arjuna") || lower == "arju" || lower == "arj") return "Arjuna";
+        if (lower.Contains("bima") || lower == "bim") return "Bima";
+        if (lower.Contains("gatot") || lower == "tot") return "Gatotkaca";
+        if (lower.Contains("punta") || lower == "pun") return "Puntadewa";
+        if (lower.Contains("rahwa") || lower == "rah") return "Rahwana";
+        if (lower.Contains("semar") || lower == "sem") return "Semar";
+        return s;
+    }
+
+    public AudioClip LoadCharacterVoiceline(string characterName)
+    {
+        string key = NormalizeCharacterKey(characterName);
+        if (string.IsNullOrEmpty(key)) return null;
 
         if (!characterClipCache.TryGetValue(key, out AudioClip clip))
         {
             clip = Resources.Load<AudioClip>($"Audio/Wayang/{key}");
             characterClipCache[key] = clip;
         }
+        return clip;
+    }
 
+    public AudioClip LoadCharacterInteractionClip(string characterName)
+    {
+        string key = NormalizeCharacterKey(characterName);
+        if (string.IsNullOrEmpty(key)) return null;
+
+        if (!pairBgmClipCache.TryGetValue(key, out AudioClip clip))
+        {
+            clip = Resources.Load<AudioClip>($"Audio/Wayang/{key}_in");
+            pairBgmClipCache[key] = clip;
+        }
+        return clip;
+    }
+
+    public float NextVariedVoicePitch()
+    {
+        float lo = Mathf.Min(voicelineMinPitch, voicelineMaxPitch);
+        float hi = Mathf.Max(voicelineMinPitch, voicelineMaxPitch);
+        if (Mathf.Approximately(lo, hi)) return lo;
+
+        float chosen = Random.Range(lo, hi);
+        if (Mathf.Abs(chosen - lastVoicePitch) < 0.035f)
+        {
+            chosen = lastVoicePitch >= 1.0f
+                ? Random.Range(lo, Mathf.Max(lo, 0.985f))
+                : Random.Range(Mathf.Min(hi, 1.015f), hi);
+        }
+        lastVoicePitch = chosen;
+        return chosen;
+    }
+
+    private void EnsureVoiceSource()
+    {
+        EnsureAudioSource();
+        if (voiceSource != null) return;
+
+        voiceSource = gameObject.AddComponent<AudioSource>();
+        voiceSource.playOnAwake = false;
+        voiceSource.loop = false;
+        voiceSource.spatialBlend = 0f;
+        voiceSource.mute = false;
+        voiceSource.volume = characterLoadVolume;
+        voiceSource.pitch = 1f;
+        voiceSource.enabled = true;
+    }
+
+    private void StartVoicePlaybackNow(string key, AudioClip clip, float volume)
+    {
+        if (clip == null) return;
+        EnsureVoiceSource();
+
+        if (AudioListener.pause) AudioListener.pause = false;
+        if (clip.loadState == AudioDataLoadState.Unloaded) clip.LoadAudioData();
+
+        voiceSource.Stop();
+        voiceSource.clip = clip;
+        voiceSource.volume = Mathf.Clamp01(volume);
+        voiceSource.pitch = NextVariedVoicePitch();
+        activeVoiceKey = key ?? "";
+        voiceSource.Play();
+    }
+
+    private void EnqueueOrPlayVoice(string key, AudioClip clip, float volume)
+    {
+        if (clip == null) return;
+        EnsureVoiceSource();
+
+        bool busy = voiceSource.isPlaying || voiceQueueGapTimer > 0f;
+        if (!busy)
+        {
+            StartVoicePlaybackNow(key, clip, volume);
+            return;
+        }
+
+        if (!string.IsNullOrEmpty(key) && string.Equals(activeVoiceKey, key, System.StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        for (int i = 0; i < pendingVoiceQueue.Count; i++)
+        {
+            if (string.Equals(pendingVoiceQueue[i].key, key, System.StringComparison.OrdinalIgnoreCase))
+                return;
+        }
+
+        pendingVoiceQueue.Add(new QueuedVoice
+        {
+            key = key ?? "",
+            clip = clip,
+            volume = volume
+        });
+    }
+
+    /// <summary>
+    /// Plays a character-specific voiceline once per card appearance.
+    /// If another Wayang is already speaking, queues cleanly so they take turns instead of talking over each other.
+    /// </summary>
+    public void PlayCharacterLoadSound(string characterName)
+    {
+        string key = NormalizeCharacterKey(characterName);
+        if (string.IsNullOrEmpty(key)) return;
+        if (!activeAppearedVoiceKeys.Add(key)) return;
+
+        AudioClip clip = LoadCharacterVoiceline(key);
         if (clip != null)
         {
-            PlayClip(clip, characterLoadVolume);
+            EnqueueOrPlayVoice(key, clip, characterLoadVolume);
         }
     }
 
     /// <summary>
-    /// Plays an explicitly assigned per-card load AudioClip.
+    /// Plays a character-specific voiceline with varying pitch &amp; playback speed without overlapping active voices.
     /// </summary>
-    public void PlayCharacterClip(AudioClip clip)
+    public void PlayCharacterVoiceline(string characterName, bool bypassCooldown = true, float volumeScale = 1f)
     {
+        string key = NormalizeCharacterKey(characterName);
+        if (string.IsNullOrEmpty(key)) return;
+        if (!bypassCooldown && !activeAppearedVoiceKeys.Add(key)) return;
+
+        AudioClip clip = LoadCharacterVoiceline(key);
         if (clip != null)
         {
-            PlayClip(clip, characterLoadVolume);
+            EnqueueOrPlayVoice(key, clip, characterLoadVolume * Mathf.Clamp01(volumeScale));
         }
+    }
+
+    /// <summary>
+    /// Plays an explicitly assigned per-card load AudioClip once per card appearance.
+    /// </summary>
+    public void PlayCharacterClip(AudioClip clip, string characterName = "")
+    {
+        if (clip == null) return;
+        string key = NormalizeCharacterKey(characterName);
+        if (!string.IsNullOrEmpty(key) && !activeAppearedVoiceKeys.Add(key)) return;
+
+        EnqueueOrPlayVoice(key, clip, characterLoadVolume);
+    }
+
+    /// <summary>
+    /// Cuts off any playing or queued voiceline for the specified Wayang when its card disappears,
+    /// and resets its per-appearance gate for the next time it is scanned.
+    /// </summary>
+    public void StopCharacterVoiceline(string characterName)
+    {
+        string key = NormalizeCharacterKey(characterName);
+        if (string.IsNullOrEmpty(key)) return;
+
+        activeAppearedVoiceKeys.Remove(key);
+
+        for (int i = pendingVoiceQueue.Count - 1; i >= 0; i--)
+        {
+            if (string.Equals(pendingVoiceQueue[i].key, key, System.StringComparison.OrdinalIgnoreCase))
+            {
+                pendingVoiceQueue.RemoveAt(i);
+            }
+        }
+
+        if (voiceSource != null && string.Equals(activeVoiceKey, key, System.StringComparison.OrdinalIgnoreCase))
+        {
+            voiceSource.Stop();
+            voiceSource.clip = null;
+            activeVoiceKey = "";
+            if (pendingVoiceQueue.Count > 0)
+            {
+                voiceQueueGapTimer = VOICE_TURN_GAP;
+            }
+        }
+    }
+
+    public void StopAllVoicelines()
+    {
+        pendingVoiceQueue.Clear();
+        activeAppearedVoiceKeys.Clear();
+        activeVoiceKey = "";
+        voiceQueueGapTimer = 0f;
+        if (voiceSource != null)
+        {
+            voiceSource.Stop();
+            voiceSource.clip = null;
+        }
+    }
+
+    public bool IsCharacterVoicelineActiveOrQueued(string characterName)
+    {
+        string key = NormalizeCharacterKey(characterName);
+        if (string.IsNullOrEmpty(key)) return false;
+
+        if (voiceSource != null && voiceSource.isPlaying && string.Equals(activeVoiceKey, key, System.StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        for (int i = 0; i < pendingVoiceQueue.Count; i++)
+        {
+            if (string.Equals(pendingVoiceQueue[i].key, key, System.StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+        return false;
+    }
+
+    private void UpdateVoiceQueue(float dt)
+    {
+        if (voiceSource != null && !voiceSource.isPlaying && !string.IsNullOrEmpty(activeVoiceKey))
+        {
+            activeVoiceKey = "";
+            if (pendingVoiceQueue.Count > 0)
+            {
+                voiceQueueGapTimer = VOICE_TURN_GAP;
+            }
+        }
+
+        if (voiceQueueGapTimer > 0f)
+        {
+            voiceQueueGapTimer = Mathf.Max(0f, voiceQueueGapTimer - dt);
+        }
+
+        if (voiceQueueGapTimer <= 0f && pendingVoiceQueue.Count > 0 && (voiceSource == null || !voiceSource.isPlaying))
+        {
+            QueuedVoice next = pendingVoiceQueue[0];
+            pendingVoiceQueue.RemoveAt(0);
+            StartVoicePlaybackNow(next.key, next.clip, next.volume);
+        }
+    }
+
+    private void EnsurePairBgmSources()
+    {
+        EnsureAudioSource();
+        if (pairBgmSourceA == null)
+        {
+            pairBgmSourceA = gameObject.AddComponent<AudioSource>();
+            pairBgmSourceA.playOnAwake = false;
+            pairBgmSourceA.loop = true;
+            pairBgmSourceA.spatialBlend = 0f;
+            pairBgmSourceA.mute = false;
+            pairBgmSourceA.volume = 0f;
+        }
+        if (pairBgmSourceB == null)
+        {
+            pairBgmSourceB = gameObject.AddComponent<AudioSource>();
+            pairBgmSourceB.playOnAwake = false;
+            pairBgmSourceB.loop = true;
+            pairBgmSourceB.spatialBlend = 0f;
+            pairBgmSourceB.mute = false;
+            pairBgmSourceB.volume = 0f;
+        }
+    }
+
+    /// <summary>
+    /// Blends and loops both interacting characters' "_in" background audio clips during Fighting or Dancing.
+    /// Smoothly fades out and stops both tracks when interaction ends.
+    /// </summary>
+    public void UpdatePairBackgroundMix(string charA, string charB, bool active)
+    {
+        string normA = NormalizeCharacterKey(charA);
+        string normB = NormalizeCharacterKey(charB);
+
+        if (!active || string.IsNullOrEmpty(normA) || string.IsNullOrEmpty(normB))
+        {
+            pairBgmTargetActive = false;
+            return;
+        }
+
+        if (!string.Equals(activePairCharA, normA, System.StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(activePairCharB, normB, System.StringComparison.OrdinalIgnoreCase))
+        {
+            activePairCharA = normA;
+            activePairCharB = normB;
+            needsPairClipsSwap = true;
+        }
+
+        pairBgmTargetActive = true;
+    }
+
+    public void StopPairBackgroundMix()
+    {
+        pairBgmTargetActive = false;
+    }
+
+    public bool IsPairBackgroundMixPlaying =>
+        (pairBgmSourceA != null && pairBgmSourceA.isPlaying)
+        || (pairBgmSourceB != null && pairBgmSourceB.isPlaying);
+
+    public string ActivePairBgmKeyA => activePairCharA;
+    public string ActivePairBgmKeyB => activePairCharB;
+
+    void Update()
+    {
+        float dt = Time.unscaledDeltaTime;
+
+        if ((voiceSource != null && !voiceSource.isPlaying && !string.IsNullOrEmpty(activeVoiceKey))
+            || voiceQueueGapTimer > 0f
+            || pendingVoiceQueue.Count > 0)
+        {
+            UpdateVoiceQueue(dt);
+        }
+
+        if (!pairBgmTargetActive && pairBgmFade01 <= 0.0001f) return;
+
+        EnsurePairBgmSources();
+
+        if (pairBgmTargetActive)
+        {
+            if (needsPairClipsSwap || !pairBgmSourceA.isPlaying || !pairBgmSourceB.isPlaying)
+            {
+                AudioClip clipA = LoadCharacterInteractionClip(activePairCharA);
+                AudioClip clipB = LoadCharacterInteractionClip(activePairCharB);
+
+                if (AudioListener.pause) AudioListener.pause = false;
+                StartPairLayerIfNeeded(pairBgmSourceA, clipA, 0f);
+                StartPairLayerIfNeeded(pairBgmSourceB, clipB, 0.35f);
+                needsPairClipsSwap = false;
+            }
+
+            float fadeInRate = pairBgmFadeInSeconds > 0.01f ? (dt / pairBgmFadeInSeconds) : 10f;
+            pairBgmFade01 = Mathf.MoveTowards(pairBgmFade01, 1f, fadeInRate);
+        }
+        else
+        {
+            float fadeOutRate = pairBgmFadeOutSeconds > 0.01f ? (dt / pairBgmFadeOutSeconds) : 10f;
+            pairBgmFade01 = Mathf.MoveTowards(pairBgmFade01, 0f, fadeOutRate);
+
+            if (pairBgmFade01 <= 0.0001f)
+            {
+                pairBgmFade01 = 0f;
+                if (pairBgmSourceA != null) { pairBgmSourceA.Stop(); pairBgmSourceA.clip = null; }
+                if (pairBgmSourceB != null) { pairBgmSourceB.Stop(); pairBgmSourceB.clip = null; }
+                activePairCharA = "";
+                activePairCharB = "";
+                needsPairClipsSwap = false;
+                return;
+            }
+        }
+
+        // Gentle alternating cross-swell and subtle stereo separation so both "_in" tracks blend cleanly
+        pairBgmMixClock += dt;
+        float sway = Mathf.Sin(pairBgmMixClock * 0.65f);
+        float blend01 = 0.5f + 0.24f * sway; // Keeps both tracks audible [0.26..0.74]
+        float panSpread = 0.22f + 0.10f * Mathf.Sin(pairBgmMixClock * 0.35f);
+
+        bool hasA = pairBgmSourceA != null && pairBgmSourceA.clip != null && pairBgmSourceA.isPlaying;
+        bool hasB = pairBgmSourceB != null && pairBgmSourceB.clip != null && pairBgmSourceB.isPlaying;
+
+        float headroom = (hasA && hasB) ? 0.78f : 1.0f;
+        float baseVol = pairBgmVolume * pairBgmFade01 * headroom;
+
+        if (pairBgmSourceA != null)
+        {
+            pairBgmSourceA.volume = hasA ? baseVol * (hasB ? Mathf.Sqrt(blend01) : 1f) : 0f;
+            pairBgmSourceA.panStereo = hasB ? -panSpread : 0f;
+        }
+        if (pairBgmSourceB != null)
+        {
+            pairBgmSourceB.volume = hasB ? baseVol * (hasA ? Mathf.Sqrt(1f - blend01) : 1f) : 0f;
+            pairBgmSourceB.panStereo = hasA ? panSpread : 0f;
+        }
+    }
+
+    private static void StartPairLayerIfNeeded(AudioSource src, AudioClip clip, float staggerNormalized)
+    {
+        if (src == null) return;
+        if (clip == null)
+        {
+            src.Stop();
+            src.clip = null;
+            return;
+        }
+
+        if (src.clip == clip && src.isPlaying) return;
+
+        if (clip.loadState == AudioDataLoadState.Unloaded)
+        {
+            clip.LoadAudioData();
+        }
+
+        src.Stop();
+        src.clip = clip;
+        src.pitch = 1f;
+        src.volume = 0f;
+
+        if (staggerNormalized > 0f && clip.length > 0.5f && clip.loadState == AudioDataLoadState.Loaded)
+        {
+            src.time = Mathf.Clamp(clip.length * staggerNormalized, 0f, clip.length - 0.1f);
+        }
+        else
+        {
+            src.time = 0f;
+        }
+
+        src.Play();
     }
 
     /// <summary>

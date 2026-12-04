@@ -1,0 +1,142 @@
+{
+  "title": "Choose the Save Image Dialogue layout",
+  "question": "Compare 4 Kelir Dalang Stage Save Image designs (for both Unity Preview & WebGL Save Photo on mobile 390x844). Click Expand to inspect any layout full-size, pick a design, or click Re-roll / Steer.",
+  "options": [
+    {
+      "id": "assigned",
+      "kind": "assigned",
+      "label": "Framed Darkroom Matte Sheet",
+      "kicker": "THE ROLL",
+      "lineage": "Kelir Dalang Stage print matte framing with single-tier resolution header and balanced two-button bar",
+      "thesis": "Centers the captured Wayang photo inside a recessed #0c0806 matte plate, leaving zero clutter above a two-button Save / Discard bar.",
+      "palette": [
+        "#120D09",
+        "#140F0B",
+        "#0C0806",
+        "#E5A93B",
+        "#F7EFE2"
+      ],
+      "materials": [
+        "charred teak card",
+        "recessed inkwell matte",
+        "1px brass hairline"
+      ],
+      "viewport": "Single-tier header (Save Photo + 1080 x 1920 PNG), generous dark matte image container, 1px divider, and full-width Save (brass) + Discard buttons.",
+      "risk": "Vertical modal card leaves dimmed camera margins around top and bottom on tall phones.",
+      "html": ".impeccable/mocks/decision-save/assigned.html",
+      "htmlFrame": "390x844",
+      "comp": ".impeccable/mocks/decision-save/assigned.png"
+    },
+    {
+      "id": "dealt-bottom-dock",
+      "kind": "dealt",
+      "label": "Thumb-Anchored Print Dock",
+      "kicker": "OPTION B",
+      "lineage": "Mobile-first bottom sheet rising from the safe-area edge with floating framed capture above",
+      "thesis": "Floats the crisp photo print in the upper two-thirds while anchoring resolution metadata and all Save / Share / Folder actions inside easy thumb reach at the bottom.",
+      "palette": [
+        "#120D09",
+        "#140F0B",
+        "#18120C",
+        "#E5A93B",
+        "#F7EFE2"
+      ],
+      "materials": [
+        "bottom teak sheet",
+        "2px brass top rule",
+        "framed print cutout"
+      ],
+      "viewport": "Top close button and floating framed AR capture above a grounded bottom teak sheet holding primary brass Share/Save CTA + secondary Download / Discard row.",
+      "risk": "Separates the close/discard affordance vertically if users look near the top corner first.",
+      "html": ".impeccable/mocks/decision-save/dealt-bottom-dock.html",
+      "htmlFrame": "390x844",
+      "comp": ".impeccable/mocks/decision-save/dealt-bottom-dock.png"
+    },
+    {
+      "id": "dealt-export-strip",
+      "kind": "dealt",
+      "label": "Museum Plate & Icon Strip",
+      "kicker": "OPTION C",
+      "lineage": "Editorial contact-print frame pairing an inline metadata band with a unified icon action strip",
+      "thesis": "Maximizes photo preview area with a compact dark frame and collapses Share, Download, Folder, and Discard into one horizontal strip.",
+      "palette": [
+        "#140F0B",
+        "#18120C",
+        "#9E7838",
+        "#E5A93B",
+        "#F7EFE2"
+      ],
+      "materials": [
+        "matte print mount",
+        "brass outline controls",
+        "compact metadata band"
+      ],
+      "viewport": "Edge-proportioned framed print with inline 1-line resolution footer (1080 x 1920 PNG) and unified horizontal action strip directly beneath.",
+      "risk": "Four controls on one narrow row get tighter for localized Indonesian/Javanese text labels.",
+      "html": ".impeccable/mocks/decision-save/dealt-export-strip.html",
+      "htmlFrame": "390x844",
+      "comp": ".impeccable/mocks/decision-save/dealt-export-strip.png"
+    },
+    {
+      "id": "challenger-tabbed-export",
+      "kind": "challenger",
+      "catalogId": "rw-manual-acetate-tab-board",
+      "verdict": "competitive",
+      "label": "Stepped Kelir Print & Export Deck",
+      "lineage": "Stepped manual-tab deck (rw-manual-acetate-tab-board) adapted into Kelir Dalang Stage preview & quick-export actions",
+      "thesis": "Separates Photo Inspection from Export Actions with crisp stepped edge cues: full unobstructed capture above, stepped brass-ruled summary & stacked export actions below.",
+      "palette": [
+        "#120D09",
+        "#140F0B",
+        "#2B1F16",
+        "#E5A93B",
+        "#F7EFE2"
+      ],
+      "materials": [
+        "stepped teak deck",
+        "blencong highlight band",
+        "2px brass divider"
+      ],
+      "viewport": "Stepped upper header with close control, edge-aligned photo matte, and distinct lower export deck separating primary Save/Share from secondary Folder/Download tools.",
+      "case": "Translates the stepped tab-board clarity into unmistakable Save vs Secondary export hierarchy on narrow 390px screens.",
+      "risk": "Extra vertical step between photo matte and actions slightly reduces image preview height on short phones.",
+      "html": ".impeccable/mocks/decision-save/challenger-tabbed-export.html",
+      "htmlFrame": "390x844",
+      "comp": ".impeccable/mocks/decision-save/challenger-tabbed-export.png"
+    },
+    {
+      "id": "challenger-splitflap",
+      "kind": "challenger",
+      "catalogId": "signals-instruments-split-flap-concourse",
+      "verdict": "declined",
+      "label": "Split-Flap Concourse Matrix",
+      "lineage": "signals-instruments-split-flap-concourse",
+      "thesis": "Departure-board split-flap rows for export metadata and status readout.",
+      "palette": [
+        "#120D09",
+        "#18120C",
+        "#E5A93B",
+        "#F7EFE2"
+      ],
+      "materials": [
+        "matte flap cells",
+        "monospace tabular digits"
+      ],
+      "viewport": "Monospace split-flap file metadata strips surrounding the photo preview.",
+      "case": "Rejected: concourse flap cells add mechanical ornament that competes with the AR photograph.",
+      "kept": "Sharp tabular numeral discipline for photo dimensions.",
+      "risk": "Visual costume distracts from a cultural AR photo preview."
+    }
+  ],
+  "reroll": {
+    "registers": [
+      "safer",
+      "bolder"
+    ]
+  },
+  "buildPath": {
+    "value": "code",
+    "toggle": true
+  },
+  "steer": true
+}

@@ -139,8 +139,19 @@ public class LanguageSwitcher : MonoBehaviour
 
     void OnEnable()
     {
+        OnGlobalLanguageChanged -= HandleGlobalLanguageChanged;
         OnGlobalLanguageChanged += HandleGlobalLanguageChanged;
         ApplyLanguage(GlobalLanguageIndex);
+    }
+
+    void OnDestroy()
+    {
+        OnGlobalLanguageChanged -= HandleGlobalLanguageChanged;
+        var btn = GetComponent<UnityEngine.UI.Button>();
+        if (btn != null)
+        {
+            btn.onClick.RemoveListener(ToggleLanguage);
+        }
     }
 
     private void HandleGlobalLanguageChanged(int newIndex)
@@ -268,10 +279,10 @@ public class LanguageSwitcher : MonoBehaviour
     {
         EnsureInitialScale();
 
-        // 1. Audio feedback — play the gamelan chime on language switch
+        // 1. Audio feedback — play the wood knock click on language switch
         if (ARAudioManager.Instance != null)
         {
-            ARAudioManager.Instance.PlayLanguageSwitchChime();
+            ARAudioManager.Instance.PlayButtonClick();
         }
 
         // 2. Mobile haptic feedback

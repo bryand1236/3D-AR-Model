@@ -1,0 +1,249 @@
+{
+  "title": "Choose the visual world for the entire Wayang AR UI",
+  "question": "Compare 5 full-app directions (AR camera HUD, top bar, scan guidance, photo/video dock, Fight/Dance overlays, Settings, and 3D Gallery). Click Expand on any preview to inspect full-size, pick a direction, or click re-roll / steer.",
+  "options": [
+    {
+      "id": "assigned",
+      "kind": "assigned",
+      "label": "Batik Wedel & Soga Nocturne",
+      "kicker": "THE ROLL",
+      "lineage": "Traditional Javanese batik tulis indigo dye (wedel), beeswax resist (malam), and soga terracotta",
+      "thesis": "Frames the live AR camera inside matte deep-indigo dye rails and terracotta soga capture accents so warm golden Wayang puppets pop cleanly off the interface.",
+      "palette": [
+        "#0D1B2A",
+        "#1B2D42",
+        "#C86D3B",
+        "#F4ECDC"
+      ],
+      "materials": [
+        "matte indigo dye rail",
+        "terracotta soga accent",
+        "beeswax ivory ink"
+      ],
+      "viewport": "Open live AR camera view with crisp optical corner marks, edge-pinned ID/Settings bar, and a deep-indigo camera dock holding Galeri, Soga Shutter, and Foto/Video.",
+      "risk": "Indigo shifts away from existing dark-teak gallery colors unless both HUD and Gallery unify onto Wedel & Soga.",
+      "raised": [
+        {
+          "from": "variable-font-specimen",
+          "raise": "Establishes sharp scale contrast between large clear character callouts and quiet utility controls."
+        },
+        {
+          "from": "signals-instruments-phosphor-terminal-midnight",
+          "raise": "Embeds tracking state, recording timer, and model readiness inline without blocking popups."
+        },
+        {
+          "from": "textiles-weave-drape-fashion-industrial-quote-grammar",
+          "raise": "Sharp unambiguous active/recording states (REC badge, Tarung/Tari action separation) with zero decorative noise."
+        },
+        {
+          "from": "notation-diagram-systems-patent-drawing-sheet",
+          "raise": "Uses crisp hairline corner optical finder brackets to frame physical cards without clunky solid boxes."
+        }
+      ],
+      "html": ".impeccable/mocks/decision-fullui/assigned.html",
+      "htmlFrame": "390x844"
+    },
+    {
+      "id": "model-pick",
+      "kind": "pick",
+      "label": "Gamelan Bronze & Ironwood",
+      "kicker": "IMPECCABLE’S PICK",
+      "lineage": "Carved Javanese pendopo ironwood & hammered saron bronze matching the redesigned 3D Gallery",
+      "thesis": "Extends the Kelir Dalang Gallery system across the entire app: calm matte dark-teak edge bars, warm parchment type, and gilded brass strictly marking primary capture and combat actions.",
+      "palette": [
+        "#120D09",
+        "#241A12",
+        "#E5A93B",
+        "#F7EFE2"
+      ],
+      "materials": [
+        "matte charred ironwood",
+        "hammered saron brass",
+        "parchment ivory ink"
+      ],
+      "viewport": "Unobstructed live AR stage framed by corner brass hairline brackets, top-edge ID & Settings triggers, and a flat matte-teak camera bar below.",
+      "risk": "Tighter continuity with your current 3D Gallery, though closest to the existing dark-wood palette family.",
+      "html": ".impeccable/mocks/decision-fullui/model-pick.html",
+      "htmlFrame": "390x844"
+    },
+    {
+      "id": "challenger-nightmarket",
+      "kind": "challenger",
+      "catalogId": "wayfinding-cartography-signage-night-market-sign-river",
+      "label": "Saffron Pasar Malam Stage",
+      "verdict": "competitive",
+      "lineage": "Indonesian night-market lantern glow, festival awnings, and wayfinding banners",
+      "thesis": "Brings lively Nusantara festival atmosphere to scan prompts and 2-character Fight/Dance duels with saffron lantern amber over night slate.",
+      "palette": [
+        "#141316",
+        "#E59F24",
+        "#234E70",
+        "#FBF5EA"
+      ],
+      "materials": [
+        "night slate canopy",
+        "saffron lantern glow",
+        "festival awning indigo"
+      ],
+      "viewport": "Clear AR viewport anchored by lantern-gold duel/scan signifiers and a grounded festival dock below.",
+      "case": "Resonates strongly with live public Indonesian events and festive Wayang duels; brighter accents must stay strictly around edges.",
+      "risk": "Multiple chromatic highlights risk competing with colorful card artwork if overused.",
+      "html": ".impeccable/mocks/decision-fullui/challenger-nightmarket.html",
+      "htmlFrame": "390x844",
+      "hero": ".impeccable/mocks/worlds/wayfinding-cartography-signage-night-market-sign-river-hero.webp",
+      "board": ".impeccable/mocks/worlds/wayfinding-cartography-signage-night-market-sign-river-board.webp"
+    },
+    {
+      "id": "challenger-nocturne",
+      "kind": "challenger",
+      "catalogId": "light-shadow-caustics-rain-night-cityscape",
+      "label": "Cobalt & Amber Night Lens",
+      "verdict": "competitive",
+      "lineage": "Blue-hour nocturnal viewfinder & amber transit signal lines",
+      "thesis": "Pairs deep cobalt-slate camera bars with crisp amber status lines for high camera contrast in bright daylight and indoor exhibitions alike.",
+      "palette": [
+        "#0C1320",
+        "#182438",
+        "#F0A830",
+        "#F3F6FA"
+      ],
+      "materials": [
+        "cobalt smoked glass",
+        "anodized slate rail",
+        "amber signal hairline"
+      ],
+      "viewport": "Clean full-bleed AR camera lens edged by smoked cobalt top/bottom bands and amber capture telemetry.",
+      "case": "Sharp optical camera precision and daylight readability; leans contemporary urban rather than artisanal Javanese.",
+      "risk": "Modern optical look needs restrained warm typography to stay anchored to Wayang storytelling.",
+      "html": ".impeccable/mocks/decision-fullui/challenger-nocturne.html",
+      "htmlFrame": "390x844",
+      "hero": ".impeccable/mocks/worlds/light-shadow-caustics-rain-night-cityscape-hero.webp",
+      "board": ".impeccable/mocks/worlds/light-shadow-caustics-rain-night-cityscape-board.webp"
+    },
+    {
+      "id": "challenger-specimen",
+      "kind": "challenger",
+      "catalogId": "variable-font-specimen",
+      "label": "Type Foundry Specimen",
+      "verdict": "declined",
+      "lineage": "Editorial variable-type foundry grid on bright paper",
+      "thesis": "Puts crisp black ink controls on white specimen paper with live axis telemetry.",
+      "palette": [
+        "#F7F7F5",
+        "#111111",
+        "#D9432B"
+      ],
+      "materials": [
+        "white bond ground",
+        "foundry black ink"
+      ],
+      "viewport": "Light editorial borders framing a camera window.",
+      "case": "Bright white surrounds wash out AR contrast and feel clinical for Wayang.",
+      "kept": "Sharp scale contrast between bold character names and quiet compact labels.",
+      "risk": "Light editorial chrome distracts over live AR video.",
+      "hero": "https://impeccable.style/worlds/cards/variable-font-specimen-hero.webp"
+    },
+    {
+      "id": "challenger-terminal",
+      "kind": "challenger",
+      "catalogId": "signals-instruments-phosphor-terminal-midnight",
+      "label": "Midnight Phosphor Terminal",
+      "verdict": "declined",
+      "lineage": "Monospace CRT green-phosphor machine console",
+      "thesis": "Renders every camera alert and control as an interactive phosphor terminal log.",
+      "palette": [
+        "#050A06",
+        "#33FF66",
+        "#145224"
+      ],
+      "materials": [
+        "curved phosphor glass",
+        "bitmap mono type"
+      ],
+      "viewport": "Monochrome CRT telemetry framing the AR puppet.",
+      "case": "CRT terminal tropes clash with traditional Javanese puppetry and hurt legibility.",
+      "kept": "Inline system state reporting (tracking status, recording clock) without popups.",
+      "risk": "Hacker/retro green aesthetic alienates museum & cultural visitors.",
+      "hero": "https://impeccable.style/worlds/cards/signals-instruments-phosphor-terminal-midnight-hero.webp"
+    },
+    {
+      "id": "challenger-streetwear",
+      "kind": "challenger",
+      "catalogId": "textiles-weave-drape-fashion-industrial-quote-grammar",
+      "label": "Industrial Quote & Zip-Tie",
+      "verdict": "declined",
+      "lineage": "Stockroom streetwear labels with straight quotes and diagonal hazard stripes",
+      "thesis": "Tags AR actions as literal quoted industrial labels pinned with orange ties.",
+      "palette": [
+        "#FFFFFF",
+        "#111111",
+        "#FF5A1F"
+      ],
+      "materials": [
+        "heavy cotton",
+        "hazard stripe tape",
+        "nylon tag"
+      ],
+      "viewport": "Quoted caps labels across black/white AR borders.",
+      "case": "Hypebeast streetwear motifs collide with traditional Wayang cultural tone.",
+      "kept": "Unambiguous active-state differentiation between Fight, Dance, and Recording states.",
+      "risk": "Literal quoted tags feel ironic rather than respectful of craft.",
+      "hero": "https://impeccable.style/worlds/cards/textiles-weave-drape-fashion-industrial-quote-grammar-hero.webp"
+    },
+    {
+      "id": "challenger-patent",
+      "kind": "challenger",
+      "catalogId": "notation-diagram-systems-patent-drawing-sheet",
+      "label": "Patent Drawing Sheet",
+      "verdict": "declined",
+      "lineage": "Exploded engineering patent diagrams with curved leader lines",
+      "thesis": "Annotates tracked cards using numbered callout leaders on bond paper.",
+      "palette": [
+        "#FAF8F3",
+        "#191919",
+        "#B02323"
+      ],
+      "materials": [
+        "white bond sheet",
+        "india ink leaders"
+      ],
+      "viewport": "Cross-hatched technical frames around AR targets.",
+      "case": "Patent bond paper fights live camera feeds and mechanical hatching obscures artwork.",
+      "kept": "Crisp optical corner lines aligning AR cards subtly without heavy filled cards.",
+      "risk": "Industrial drafting aesthetic disconnects from cultural performance.",
+      "hero": "https://impeccable.style/worlds/cards/notation-diagram-systems-patent-drawing-sheet-hero.webp"
+    }
+  ],
+  "reroll": {
+    "registers": [
+      "safer",
+      "bolder"
+    ]
+  },
+  "buildPath": {
+    "value": "code",
+    "toggle": false
+  },
+  "canon": true,
+  "canonCard": {
+    "kind": "canon",
+    "label": "Minimal Pro Camera HUD",
+    "thesis": "Familiar native smartphone camera chrome with dark translucent controls, center shutter ring, and subtle gold Wayang accent.",
+    "palette": [
+      "#0B0B0D",
+      "#1B1C20",
+      "#E5A93B",
+      "#FFFFFF"
+    ],
+    "materials": [
+      "translucent obsidian chrome",
+      "clean system sans",
+      "hairline shutter ring"
+    ],
+    "viewport": "Standard full-bleed camera viewfinder with minimal top toggles, floating action pills, and bottom shutter bar.",
+    "risk": "Effortlessly intuitive on day one, though looks like generic camera apps rather than bespoke Wayang craft.",
+    "html": ".impeccable/mocks/decision-fullui/canon.html",
+    "htmlFrame": "390x844"
+  },
+  "steer": true
+}

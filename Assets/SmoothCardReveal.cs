@@ -67,10 +67,21 @@ public class SmoothCardReveal : MonoBehaviour
     {
         wasVisible = false;
         animationTimer = 1f;
+        if (ARAudioManager.ExistingInstance != null)
+        {
+            ARAudioManager.ExistingInstance.StopCharacterVoiceline(gameObject.name);
+        }
     }
 
     public void TriggerReveal()
     {
+        var zvh = GetComponentInParent<ZapparTargetVisibilityHandler>();
+        if (zvh != null && !zvh.IsVisible)
+        {
+            wasVisible = false;
+            return;
+        }
+
         animationTimer = 0f;
         transform.localScale = Vector3.zero;
         wasVisible = true;
@@ -96,6 +107,10 @@ public class SmoothCardReveal : MonoBehaviour
             wasVisible = false;
             animationTimer = 1f;
             transform.localScale = Vector3.zero;
+            if (ARAudioManager.ExistingInstance != null)
+            {
+                ARAudioManager.ExistingInstance.StopCharacterVoiceline(gameObject.name);
+            }
         }
 
         if (animationTimer < 1f)

@@ -1,0 +1,63 @@
+{
+  "title": "Approve Kelir Dalang Stage layout",
+  "question": "Compare the three Kelir Dalang Stage compositions. Which layout should be approved for Assets/WayangCardGallery.cs (and tell me in chat if you want anything tweaked or combined)?",
+  "options": [
+    {
+      "id": "comp-1",
+      "label": "Option 1: Kelir Screen + Brass-Capped Drawer",
+      "thesis": "Floating top header and bottom-corner viewport controls over a warm backlit blencong screen, with a clean horizontal character tab rail and roomy bio drawer below.",
+      "palette": [
+        "#120D09",
+        "#2B1F16",
+        "#E5A93B",
+        "#F7EFE2"
+      ],
+      "materials": [
+        "backlit linen kelir",
+        "aged teak drawer",
+        "gilded brass rule"
+      ],
+      "viewport": "Top ~62% backlit 3D stage with corner triggers; bottom drawer with character tabs and generous multi-paragraph lore.",
+      "risk": "Floating action chips near the stage corners can graze the card edge if zoomed out.",
+      "hero": ".impeccable/mocks/decision/model-pick.png"
+    },
+    {
+      "id": "comp-2",
+      "label": "Option 2: Palemahan Sill & Asymmetric Bio Folio",
+      "thesis": "Teak sill beam docks stage controls and 01–06 character tabs together cleanly below an unobstructed 3D screen, above a split title-and-bio folio.",
+      "palette": [
+        "#120D09",
+        "#2B1F16",
+        "#E5A93B",
+        "#F7EFE2"
+      ],
+      "materials": [
+        "carved teak stiles",
+        "palemahan timber beam",
+        "saron brass tabs"
+      ],
+      "viewport": "Zero controls floating inside the 3D view: mode/sound/reset and character tabs anchor onto the brass-trimmed timber sill.",
+      "risk": "Tighter vertical height for the bio panel on smaller phones requires clean scrolling.",
+      "hero": ".impeccable/mocks/kelir-comp-2.png"
+    },
+    {
+      "id": "comp-3",
+      "label": "Option 3: Full-Stage Kelir + Left Specimen Spine",
+      "thesis": "Expands the 3D Wayang stage to ~78% height with a slim left index spine (01–06) and an unboxed bottom strip holding the title, inline triggers, and scrollable lore.",
+      "palette": [
+        "#120D09",
+        "#2B1F16",
+        "#E5A93B",
+        "#F7EFE2"
+      ],
+      "materials": [
+        "full-height blencong glow",
+        "vertical teak spine",
+        "unboxed folio ledge"
+      ],
+      "viewport": "Maximum 3D puppet scale with left spine codes and compact inline actions beside the character title.",
+      "risk": "Number-only left spine (`01–06`) hides character names until selected unless hovered/tapped.",
+      "hero": ".impeccable/mocks/kelir-comp-3.png"
+    }
+  ]
+}

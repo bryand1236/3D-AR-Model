@@ -97,7 +97,7 @@ public class StartupAssetDownloader : MonoBehaviour
     public Texture2D BarFillTex => barFillTex;
     public Texture2D ItemRowBgTex => itemRowBgTex;
     public Texture2D ItemRowActiveTex => itemRowActiveTex;
-    public void EnsureTextures() { if (panelBgTex == null) CreateCleanTextures(); }
+    public void EnsureTextures() { if (!UseUGUI && panelBgTex == null) CreateCleanTextures(); }
     public bool promptOnStartupIfMissing = true;
     public string overrideBaseUrl = "https://bryand1236.github.io/Wayang-Models/models/";
 
@@ -176,7 +176,10 @@ public class StartupAssetDownloader : MonoBehaviour
         }
 
         InvalidateCacheStatus();
-        CreateCleanTextures();
+        if (!UseUGUI)
+        {
+            CreateCleanTextures();
+        }
     }
 
     void Start()
@@ -1163,6 +1166,37 @@ public class StartupAssetDownloader : MonoBehaviour
         if (GUI.Button(closeBtnRect, closeText, btnSecondaryStyle))
         {
             currentState = DialogState.Closed;
+        }
+    }
+
+    void OnDestroy()
+    {
+        if (activeWebRequest != null)
+        {
+            activeWebRequest.Abort();
+            activeWebRequest.Dispose();
+            activeWebRequest = null;
+        }
+        DestroyTextureSafe(ref backdropTex);
+        DestroyTextureSafe(ref panelBgTex);
+        DestroyTextureSafe(ref btnPrimaryTex);
+        DestroyTextureSafe(ref btnPrimaryHoverTex);
+        DestroyTextureSafe(ref btnSecondaryTex);
+        DestroyTextureSafe(ref btnSecondaryHoverTex);
+        DestroyTextureSafe(ref barBgTex);
+        DestroyTextureSafe(ref barFillTex);
+        DestroyTextureSafe(ref itemRowBgTex);
+        DestroyTextureSafe(ref itemRowActiveTex);
+        DestroyTextureSafe(ref dividerTex);
+        if (_instance == this) _instance = null;
+    }
+
+    private static void DestroyTextureSafe(ref Texture2D tex)
+    {
+        if (tex != null)
+        {
+            Destroy(tex);
+            tex = null;
         }
     }
 

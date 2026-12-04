@@ -1,0 +1,246 @@
+{
+  "title": "Choose the visual world for Wayang 3D Gallery",
+  "question": "The roll assigned Pendopo Timber & Bronze. Keep this direction, pick an alternate world, or re-roll.",
+  "options": [
+    {
+      "id": "assigned",
+      "kind": "assigned",
+      "label": "Pendopo Timber & Bronze",
+      "kicker": "THE ROLL",
+      "lineage": "Javanese pendopo ironwood pavilion & hammered bronze plaques (prasasti)",
+      "thesis": "An open dark-ironwood stage where the 3D puppet and card command an unobstructed viewport above an unbroken bronze specimen index and architectural lore plaque.",
+      "palette": [
+        "#14110E",
+        "#231C16",
+        "#D49B38",
+        "#F5EFE4"
+      ],
+      "materials": [
+        "oiled dark ironwood",
+        "hammered saron bronze",
+        "lime-wash ivory type"
+      ],
+      "viewport": "Full-bleed dark pavilion 3D stage with minimal corner controls, a single bronze-ruled character index strip (Arjuna to Semar), and an unboxed bilingual/Aksara Jawa plaque below.",
+      "risk": "Dark timber and muted bronze can lose hierarchy unless contrast and spacing are strictly disciplined.",
+      "raised": [
+        {
+          "from": "posters-covers-sleeves-pulp-rack",
+          "raise": "Promotes the active hero cleanly in the index while inactive figures stay compact numbered entries."
+        },
+        {
+          "from": "design-canon-merz-collage-page",
+          "raise": "Strips away nested rounded pill boxes in favor of unboxed, edge-pinned rules and asymmetric typographic structure."
+        },
+        {
+          "from": "signals-instruments-drum-machine-step-row",
+          "raise": "Consolidates character selection into one unbroken horizontal specimen strip with an unmistakable active bronze bar."
+        },
+        {
+          "from": "medium-native-crt-arcade-pixel-glow",
+          "raise": "Keeps all chrome matte and reserves bright gilded bronze strictly for the active focus and primary trigger."
+        }
+      ],
+      "comp": ".impeccable/mocks/decision/assigned.png"
+    },
+    {
+      "id": "model-pick",
+      "kind": "pick",
+      "label": "Kelir Dalang Stage",
+      "kicker": "IMPECCABLE’S PICK",
+      "lineage": "Traditional Javanese wayang kelir cloth screen lit by a warm blencong oil lamp",
+      "thesis": "Sets the 3D puppet inside a softly backlit amber cloth screen framed by clean dark teak edges and an understated character drawer.",
+      "palette": [
+        "#120D09",
+        "#2B1F16",
+        "#E5A93B",
+        "#F7EFE2"
+      ],
+      "materials": [
+        "backlit linen screen",
+        "aged teak frame",
+        "gilded brass accents"
+      ],
+      "viewport": "Warm spotlight behind the 3D puppet and card on an open stage, docked controls at top corners, and a bottom parchment-on-teak lore drawer.",
+      "risk": "Strong familiarity for Wayang experiences; also the direction most cultural runs default toward.",
+      "comp": ".impeccable/mocks/decision/model-pick.png"
+    },
+    {
+      "id": "challenger-provenance",
+      "kind": "challenger",
+      "catalogId": "exhibition-museum-curation-provenance-ribbon",
+      "label": "Museum Provenance Ribbon",
+      "verdict": "competitive",
+      "lineage": "Archival museum curation & continuous custody ribbons",
+      "thesis": "Frames the 6 Wayang figures as a curated exhibition connected by one continuous crimson silk ribbon and archival ledger typography.",
+      "palette": [
+        "#F3EDE0",
+        "#B42318",
+        "#1E1A16",
+        "#7A6F62"
+      ],
+      "materials": [
+        "archival buff stock",
+        "woven crimson ribbon",
+        "editorial serif & small caps"
+      ],
+      "viewport": "Open 3D showcase inset within warm museum stock, linked across characters by a horizontal crimson ribbon and crisp ledger metadata.",
+      "case": "Holds audience resonance as a heritage collection while adding archival clarity across characters.",
+      "risk": "Light museum stock softens contrast for pale card edges unless the 3D stage keeps its own deep backdrop.",
+      "comp": ".impeccable/mocks/decision/challenger-provenance.png",
+      "hero": "https://impeccable.style/worlds/cards/exhibition-museum-curation-provenance-ribbon-hero.webp",
+      "board": "https://impeccable.style/worlds/cards/exhibition-museum-curation-provenance-ribbon.webp"
+    },
+    {
+      "id": "challenger-canopy",
+      "kind": "challenger",
+      "catalogId": "generative-art-computational-color-chord-counterpoint",
+      "label": "Saffron & Indigo Silk Canopy",
+      "verdict": "competitive",
+      "lineage": "Sunlit Javanese courtyard & translucent dyed textile banners",
+      "thesis": "Uses overlapping indigo, madder, and saffron dye bands to orient view modes and character families above a crisp 3D inspection bay.",
+      "palette": [
+        "#F7F3EA",
+        "#1F3A68",
+        "#9B2C2C",
+        "#D98A1C"
+      ],
+      "materials": [
+        "indigo dyed silk",
+        "madder cotton",
+        "saffron wash"
+      ],
+      "viewport": "Sunlit ground with taut horizontal dyed bands tagging the active Wayang and mode above a dedicated dark 3D stage.",
+      "case": "Captures authentic Nusantara dye heritage cleanly; requires strict discipline so bright textile bands never upstage the 3D puppet.",
+      "risk": "Strong chromatic bands can compete with colorful Wayang card artwork if left overly saturated.",
+      "comp": ".impeccable/mocks/decision/challenger-canopy.png",
+      "hero": "https://impeccable.style/worlds/cards/generative-art-computational-color-chord-counterpoint-hero.webp",
+      "board": "https://impeccable.style/worlds/cards/generative-art-computational-color-chord-counterpoint.webp"
+    },
+    {
+      "id": "challenger-pulp",
+      "kind": "challenger",
+      "catalogId": "posters-covers-sleeves-pulp-rack",
+      "label": "Pulp Paperback Rack",
+      "verdict": "declined",
+      "lineage": "Mid-century drugstore wire paperback spinners",
+      "thesis": "Turns flat spines face-out inside a rotating wire pocket grid.",
+      "palette": [
+        "#132238",
+        "#E63946",
+        "#F4D35E",
+        "#F4EFE6"
+      ],
+      "materials": [
+        "cheap pulp paper",
+        "painted gloss cover"
+      ],
+      "viewport": "Stacked painted covers and spines jostling for front attention.",
+      "case": "Loses both Wayang cultural fit and 3D spatial inspection clarity.",
+      "kept": "Promotes the active hero cleanly while inactive entries stay compact numbered spines.",
+      "risk": "Dime-novel tone clashes with Indonesian Wayang Kulit heritage.",
+      "hero": "https://impeccable.style/worlds/cards/posters-covers-sleeves-pulp-rack-hero.webp"
+    },
+    {
+      "id": "challenger-merz",
+      "kind": "challenger",
+      "catalogId": "design-canon-merz-collage-page",
+      "label": "Merz Collage Page",
+      "verdict": "declined",
+      "lineage": "Dadaist found-paper newsprint and tram-ticket assemblages",
+      "thesis": "Composes tilted newsprint scraps and raided type cases as a tactile collage.",
+      "palette": [
+        "#D8D2C5",
+        "#22201E",
+        "#9E2A2B"
+      ],
+      "materials": [
+        "torn newsprint",
+        "aged ticket stock"
+      ],
+      "viewport": "Angled overlapping paper scraps pinned around the viewport.",
+      "case": "Collage tilt and clutter obscure 3D orbit controls and Aksara Jawa readability.",
+      "kept": "Replaces symmetric pill-in-box modal chrome with unboxed, edge-pinned typographic structure.",
+      "risk": "European collage language feels foreign to Javanese puppetry.",
+      "hero": "https://impeccable.style/worlds/cards/design-canon-merz-collage-page-hero.webp"
+    },
+    {
+      "id": "challenger-drum",
+      "kind": "challenger",
+      "catalogId": "signals-instruments-drum-machine-step-row",
+      "label": "Rhythm Step Sequencer",
+      "verdict": "declined",
+      "lineage": "Early-80s hardware drum machine step panels",
+      "thesis": "Treats selection as a glowing row of hardware step keys over charcoal silkscreen labels.",
+      "palette": [
+        "#1E2022",
+        "#E63946",
+        "#F77F00",
+        "#F5F5F5"
+      ],
+      "materials": [
+        "anodized charcoal panel",
+        "silkscreen caps",
+        "LED indicators"
+      ],
+      "viewport": "Full-width hardware step row with red readout above.",
+      "case": "80s synth aesthetics mismatch traditional heritage and crowd mobile text.",
+      "kept": "One unbroken horizontal index strip with crystal-clear active step illumination.",
+      "risk": "Hardware synth nostalgia disconnects visitors from Wayang storytelling.",
+      "hero": "https://impeccable.style/worlds/cards/signals-instruments-drum-machine-step-row-hero.webp"
+    },
+    {
+      "id": "challenger-crt",
+      "kind": "challenger",
+      "catalogId": "medium-native-crt-arcade-pixel-glow",
+      "label": "CRT Arcade Pixel Glow",
+      "verdict": "declined",
+      "lineage": "240-line CRT arcade cabinets with phosphor bloom",
+      "thesis": "Locks every label and viewport into phosphor-black scanline tiles.",
+      "palette": [
+        "#08090C",
+        "#FFD166",
+        "#06D6A0"
+      ],
+      "materials": [
+        "phosphor glass",
+        "scanline shadow mask"
+      ],
+      "viewport": "Tile-grid arcade playfield pinned with 8x8 pixel caps.",
+      "case": "Scanlines and pixel caps degrade detailed 3D models and Javanese script.",
+      "kept": "Tight matte darkness where light is spent strictly on the focal hero.",
+      "risk": "Arcade framing trivializes classical Wayang craft.",
+      "hero": "https://impeccable.style/worlds/cards/medium-native-crt-arcade-pixel-glow-hero.webp"
+    }
+  ],
+  "reroll": {
+    "registers": [
+      "safer",
+      "bolder"
+    ]
+  },
+  "buildPath": {
+    "value": "comp",
+    "toggle": true
+  },
+  "canon": true,
+  "canonCard": {
+    "kind": "canon",
+    "label": "Dark Collector Vitrine",
+    "thesis": "The expected mobile 3D collectible viewer: clean matte charcoal stage, crisp hairline tabs, and high-contrast lore panel.",
+    "palette": [
+      "#111317",
+      "#1C2026",
+      "#E5A93B",
+      "#F3F4F6"
+    ],
+    "materials": [
+      "matte charcoal ground",
+      "hairline rules",
+      "workhorse sans typography"
+    ],
+    "viewport": "Uncluttered dark 3D viewport above a compact horizontal character rail and scrollable character bio sheet.",
+    "risk": "Immediately familiar and crisp, though largely indistinguishable from standard 3D asset viewers.",
+    "comp": ".impeccable/mocks/decision/canon.png"
+  },
+  "steer": true
+}

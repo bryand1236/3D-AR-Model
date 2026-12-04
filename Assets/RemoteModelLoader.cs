@@ -58,6 +58,8 @@ public class RemoteModelLoader : MonoBehaviour
     private bool isDownloading = false;
     private bool hasLoaded = false;
     private GameObject activeLoadingIndicator;
+    private readonly List<Texture2D> ownedRuntimeTextures = new List<Texture2D>();
+    private readonly List<Material> ownedRuntimeMaterials = new List<Material>();
 #if !UNITY_WEBGL
     private ObserverBehaviour observerBehaviour;
 #endif
@@ -116,6 +118,29 @@ public class RemoteModelLoader : MonoBehaviour
             zapparTarget.OnSeenEvent.RemoveListener(OnZapparTargetSeen);
         }
 
+        CleanupOwnedModelResources();
+    }
+
+    private void CleanupOwnedModelResources()
+    {
+        for (int i = 0; i < ownedRuntimeMaterials.Count; i++)
+        {
+            if (ownedRuntimeMaterials[i] != null) Destroy(ownedRuntimeMaterials[i]);
+        }
+        ownedRuntimeMaterials.Clear();
+
+        for (int i = 0; i < ownedRuntimeTextures.Count; i++)
+        {
+            if (ownedRuntimeTextures[i] != null) Destroy(ownedRuntimeTextures[i]);
+        }
+        ownedRuntimeTextures.Clear();
+
+        if (instantiatedModel != null)
+        {
+            Destroy(instantiatedModel);
+            instantiatedModel = null;
+        }
+
         if (activeGltfImport != null)
         {
             activeGltfImport.Dispose();
@@ -135,16 +160,7 @@ public class RemoteModelLoader : MonoBehaviour
     {
         if (isDownloading) return;
 
-        if (instantiatedModel != null)
-        {
-            Destroy(instantiatedModel);
-            instantiatedModel = null;
-        }
-        if (activeGltfImport != null)
-        {
-            activeGltfImport.Dispose();
-            activeGltfImport = null;
-        }
+        CleanupOwnedModelResources();
         hasLoaded = false;
 
         bool isVisibleNow = false;
@@ -276,25 +292,36 @@ public class RemoteModelLoader : MonoBehaviour
                     }
                     else
                     {
-                        byte[] glbData = await DownloadBinaryAsync(fullUrl);
-                        if (glbData != null && glbData.Length > 0)
-                        {
-                            var gltfImport = new GltfImport();
-                            bool success = await gltfImport.LoadGltfBinary(glbData, new Uri(fullUrl), s_ImportSettings);
-                            if (success)
+                            byte[] glbData = await DownloadBinaryAsync(fullUrl);
+                            if (this == null) return null;
+                            if (glbData != null && glbData.Length > 0)
                             {
-                                activeGltfImport = gltfImport;
-                                GameObject root = new GameObject($"{characterName} 3D");
-                                root.transform.SetParent(mountPoint, false);
-                                var instantiator = new GameObjectInstantiator(gltfImport, root.transform, settings: s_InstantiationSettings);
-                                await gltfImport.InstantiateMainSceneAsync(instantiator);
-                                instantiatedModel = root;
+                                var gltfImport = new GltfImport();
+                                bool success = await gltfImport.LoadGltfBinary(glbData, new Uri(fullUrl), s_ImportSettings);
+                                if (this == null)
+                                {
+                                    gltfImport.Dispose();
+                                    return null;
+                                }
+                                if (success)
+                                {
+                                    activeGltfImport = gltfImport;
+                                    GameObject root = new GameObject($"{characterName} 3D");
+                                    root.transform.SetParent(mountPoint, false);
+                                    var instantiator = new GameObjectInstantiator(gltfImport, root.transform, settings: s_InstantiationSettings);
+                                    await gltfImport.InstantiateMainSceneAsync(instantiator);
+                                    if (this == null)
+                                    {
+                                        CleanupOwnedModelResources();
+                                        return null;
+                                    }
+                                    instantiatedModel = root;
 
-                                FinalizeModelSetup();
-                                return instantiatedModel;
+                                    FinalizeModelSetup();
+                                    return instantiatedModel;
+                                }
+                                gltfImport.Dispose();
                             }
-                            gltfImport.Dispose();
-                        }
                     }
                 }
             }
@@ -328,6 +355,11 @@ public class RemoteModelLoader : MonoBehaviour
     {
         var gltfImport = new GltfImport();
         bool success = await gltfImport.Load(pathOrUrl, s_ImportSettings);
+        if (this == null)
+        {
+            gltfImport.Dispose();
+            return false;
+        }
         if (success)
         {
             activeGltfImport = gltfImport;
@@ -335,6 +367,11 @@ public class RemoteModelLoader : MonoBehaviour
             root.transform.SetParent(mountPoint, false);
             var instantiator = new GameObjectInstantiator(gltfImport, root.transform, settings: s_InstantiationSettings);
             await gltfImport.InstantiateMainSceneAsync(instantiator);
+            if (this == null)
+            {
+                CleanupOwnedModelResources();
+                return false;
+            }
             instantiatedModel = root;
             return true;
         }
@@ -497,11 +534,11 @@ public class RemoteModelLoader : MonoBehaviour
         OptimizeLoadedModelRenderers(renderers);
 
         hasLoaded = true;
-        if (playSoundOnLoad && ARAudioManager.Instance != null)
+        if (playSoundOnLoad && ARAudioManager.Instance != null && IsTargetCurrentlyVisibleForAudio())
         {
             if (customLoadSound != null)
             {
-                ARAudioManager.Instance.PlayCharacterClip(customLoadSound);
+                ARAudioManager.Instance.PlayCharacterClip(customLoadSound, characterName);
             }
             else
             {
@@ -510,6 +547,21 @@ public class RemoteModelLoader : MonoBehaviour
         }
         OnModelLoaded?.Invoke(instantiatedModel);
         Debug.Log($"[RemoteModelLoader] Successfully loaded and configured '{characterName} 3D'!");
+    }
+
+    private bool IsTargetCurrentlyVisibleForAudio()
+    {
+        var zvh = GetComponent<ZapparTargetVisibilityHandler>();
+        if (zvh != null) return zvh.IsVisible;
+
+#if !UNITY_WEBGL
+        if (observerBehaviour != null)
+        {
+            var st = observerBehaviour.TargetStatus.Status;
+            return st == Status.TRACKED || st == Status.EXTENDED_TRACKED || st == Status.LIMITED;
+        }
+#endif
+        return true;
     }
 
     /// <summary>
@@ -682,6 +734,13 @@ public class RemoteModelLoader : MonoBehaviour
 
             if (modified)
             {
+                for (int i = 0; i < mats.Length; i++)
+                {
+                    if (mats[i] != null && !ownedRuntimeMaterials.Contains(mats[i]))
+                    {
+                        ownedRuntimeMaterials.Add(mats[i]);
+                    }
+                }
                 r.materials = mats;
             }
         }
@@ -733,6 +792,10 @@ public class RemoteModelLoader : MonoBehaviour
                         if (resized != null)
                         {
                             downscaledTextures[src] = resized;
+                            if (!ownedRuntimeTextures.Contains(resized))
+                            {
+                                ownedRuntimeTextures.Add(resized);
+                            }
                             mat.SetTexture(propIds[p], resized);
                         }
                     }
