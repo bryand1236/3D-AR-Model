@@ -64,6 +64,7 @@ public class WayangCardGallery : MonoBehaviour
         public GameObject cachedModelInstance;
         public GltfImport ownedGltfImport;
         public bool isLoadingModel;
+        public readonly List<(Renderer renderer, Material[] materials)> originalModelMaterials = new List<(Renderer, Material[])>();
     }
 
     private readonly List<CardEntry> cards = new List<CardEntry>();
@@ -87,6 +88,7 @@ public class WayangCardGallery : MonoBehaviour
     private MeshRenderer cardBodyRenderer;
     private MeshRenderer kelirBackdropRenderer;
     private Material kelirBackdropMaterial;
+    private Material lockedSilhouetteMaterial;
     private Camera galleryCamera;
     private Light keyLight;
     private Light rimLight;
@@ -127,6 +129,43 @@ public class WayangCardGallery : MonoBehaviour
     private TMP_Text errorBadgeText;
     private TMP_Text errorSubText;
     private TMP_Text retryBtnText;
+    private GameObject lockedBadgeGo;
+    private TMP_Text lockedBadgeText;
+    private TMP_Text lockedSubText;
+    private const string UnlockPrefPrefix = "WayangGalleryUnlocked_";
+
+    private static string NormalizeUnlockKey(string characterName)
+    {
+        return string.IsNullOrWhiteSpace(characterName) ? "" : characterName.Trim().ToLowerInvariant();
+    }
+
+    public static bool IsCharacterUnlocked(string characterName)
+    {
+        string key = NormalizeUnlockKey(characterName);
+        if (string.IsNullOrEmpty(key)) return false;
+        return PlayerPrefs.GetInt(UnlockPrefPrefix + key, 0) == 1;
+    }
+
+    public static void UnlockCharacter(string characterName)
+    {
+        string key = NormalizeUnlockKey(characterName);
+        if (string.IsNullOrEmpty(key)) return;
+        string prefKey = UnlockPrefPrefix + key;
+        if (PlayerPrefs.GetInt(prefKey, 0) == 1) return;
+        PlayerPrefs.SetInt(prefKey, 1);
+        PlayerPrefs.Save();
+        if (instance != null && instance.isOpen && instance.currentIndex >= 0 && instance.currentIndex < instance.cards.Count)
+        {
+            if (NormalizeUnlockKey(instance.cards[instance.currentIndex].characterName) == key)
+            {
+                instance.SelectCard(instance.currentIndex, playAudio: false);
+            }
+            else
+            {
+                instance.RefreshSelectorHighlights();
+            }
+        }
+    }
     private Image modeToggleBg;
     private RawImage modeIconImg;
     private TMP_Text modeToggleText;
@@ -261,6 +300,11 @@ public class WayangCardGallery : MonoBehaviour
         {
             Destroy(cardSlabMaterial);
             cardSlabMaterial = null;
+        }
+        if (lockedSilhouetteMaterial != null)
+        {
+            Destroy(lockedSilhouetteMaterial);
+            lockedSilhouetteMaterial = null;
         }
         for (int i = 0; i < ownedSprites.Count; i++)
         {
@@ -606,6 +650,9 @@ public class WayangCardGallery : MonoBehaviour
         cardSlabMaterial.color = new Color(0.14f, 0.09f, 0.06f, 1f);
         cardBodyRenderer.sharedMaterial = cardSlabMaterial;
 
+        lockedSilhouetteMaterial = new Material(unlitShader);
+        lockedSilhouetteMaterial.color = new Color(0.055f, 0.039f, 0.027f, 1f);
+
         GameObject frontQuad = GameObject.CreatePrimitive(PrimitiveType.Quad);
         frontQuad.name = "GalleryCardFront";
         frontQuad.transform.SetParent(slab.transform, false);
@@ -903,21 +950,25 @@ public class WayangCardGallery : MonoBehaviour
             ARAudioManager.Instance.PlayButtonClick();
         }
 
-        // Update 3D card slab proportions & materials
+        bool unlocked = IsCharacterUnlocked(entry.characterName);
+
+        // Update 3D card slab proportions & materials (silhouette when locked)
         if (cardBodyRenderer != null)
         {
+            cardBodyRenderer.gameObject.SetActive(true);
             cardBodyRenderer.transform.localScale = entry.cardScale;
+            cardBodyRenderer.sharedMaterial = unlocked ? cardSlabMaterial : lockedSilhouetteMaterial;
         }
-        if (cardFrontRenderer != null && entry.frontMaterial != null)
+        if (cardFrontRenderer != null)
         {
-            cardFrontRenderer.sharedMaterial = entry.frontMaterial;
+            cardFrontRenderer.sharedMaterial = unlocked ? entry.frontMaterial : lockedSilhouetteMaterial;
         }
-        if (cardBackRenderer != null && entry.backMaterial != null)
+        if (cardBackRenderer != null)
         {
-            cardBackRenderer.sharedMaterial = entry.backMaterial;
+            cardBackRenderer.sharedMaterial = unlocked ? entry.backMaterial : lockedSilhouetteMaterial;
         }
 
-        // Hide all cached models cleanly except target if ready, and gate modelMount on cardOnlyMode
+        // Hide all cached models cleanly except target, and gate modelMount on cardOnlyMode
         if (modelMount != null)
         {
             modelMount.gameObject.SetActive(!cardOnlyMode);
@@ -926,7 +977,9 @@ public class WayangCardGallery : MonoBehaviour
         {
             if (other.cachedModelInstance != null)
             {
-                other.cachedModelInstance.SetActive(other == entry && !cardOnlyMode);
+                bool show = other == entry && !cardOnlyMode;
+                other.cachedModelInstance.SetActive(show);
+                if (show) ApplySilhouetteState(other, !unlocked);
             }
         }
 
@@ -936,6 +989,7 @@ public class WayangCardGallery : MonoBehaviour
 
         SetLoadingBadge(false);
         SetErrorBadge(false);
+        if (lockedBadgeGo != null) lockedBadgeGo.SetActive(isOpen && !unlocked);
         if (galleryAudioSource != null && galleryAudioSource.isPlaying) galleryAudioSource.Stop();
 
         int version = ++loadVersion;
@@ -1090,12 +1144,15 @@ public class WayangCardGallery : MonoBehaviour
                 else
                 {
                     PrepareGalleryModelInstance(loadedRoot, entry.characterName);
+                    CacheEntryOriginalMaterials(entry, loadedRoot);
                     entry.cachedModelInstance = loadedRoot;
                 }
+                ApplySilhouetteState(entry, !IsCharacterUnlocked(entry.characterName));
                 loadedRoot.SetActive(isOpen && version == loadVersion && !cardOnlyMode);
             }
             else if (entry.cachedModelInstance != null)
             {
+                ApplySilhouetteState(entry, !IsCharacterUnlocked(entry.characterName));
                 entry.cachedModelInstance.SetActive(isOpen && version == loadVersion && !cardOnlyMode);
             }
 
@@ -1113,6 +1170,37 @@ public class WayangCardGallery : MonoBehaviour
                 gltf = null;
             }
             entry.isLoadingModel = false;
+        }
+    }
+
+    private static void CacheEntryOriginalMaterials(CardEntry entry, GameObject root)
+    {
+        entry.originalModelMaterials.Clear();
+        if (root == null) return;
+        foreach (Renderer r in root.GetComponentsInChildren<Renderer>(true))
+        {
+            if (r != null) entry.originalModelMaterials.Add((r, r.sharedMaterials));
+        }
+    }
+
+    private void ApplySilhouetteState(CardEntry entry, bool silhouette)
+    {
+        if (entry == null || lockedSilhouetteMaterial == null) return;
+        for (int i = 0; i < entry.originalModelMaterials.Count; i++)
+        {
+            var item = entry.originalModelMaterials[i];
+            if (item.renderer == null) continue;
+            if (!silhouette)
+            {
+                item.renderer.sharedMaterials = item.materials;
+            }
+            else
+            {
+                int count = item.materials != null ? item.materials.Length : 1;
+                Material[] silMats = new Material[Mathf.Max(1, count)];
+                for (int m = 0; m < silMats.Length; m++) silMats[m] = lockedSilhouetteMaterial;
+                item.renderer.sharedMaterials = silMats;
+            }
         }
     }
 
@@ -1324,12 +1412,52 @@ public class WayangCardGallery : MonoBehaviour
 
         if (currentIndex < 0 || currentIndex >= cards.Count) return;
         CardEntry entry = cards[currentIndex];
+        bool unlocked = IsCharacterUnlocked(entry.characterName);
+
+        if (modeBtnRt != null) modeBtnRt.gameObject.SetActive(unlocked);
+        if (resetBtnRt != null) resetBtnRt.gameObject.SetActive(true);
+        if (dragHintScrimGo != null) dragHintScrimGo.SetActive(true);
 
         if (soundBtnGo != null)
         {
-            bool hasAudio = entry.audioClip != null || ARAudioManager.Instance != null;
-            soundBtnGo.SetActive(true);
+            bool hasAudio = unlocked && (entry.audioClip != null || ARAudioManager.Instance != null);
+            soundBtnGo.SetActive(unlocked);
             if (soundBtn != null) soundBtn.interactable = hasAudio;
+        }
+
+        if (lockedBadgeText != null)
+        {
+            lockedBadgeText.text = lang == 1 ? "Card Locked" : (lang == 2 ? "Kertu Dikunci" : "Kartu Terkunci");
+        }
+        if (lockedSubText != null)
+        {
+            lockedSubText.text = lang == 1
+                ? $"Scan the {entry.characterName} card with the AR camera to unlock."
+                : (lang == 2
+                    ? $"Pindai kertu {entry.characterName} nganggo kamera AR kanggo mbukak."
+                    : $"Pindai kartu {entry.characterName} dengan kamera AR untuk membukanya.");
+        }
+
+        if (!unlocked)
+        {
+            if (charTitleText != null)
+            {
+                string lockWord = lang == 1 ? "Locked" : (lang == 2 ? "Dikunci" : "Terkunci");
+                charTitleText.font = defaultFontAsset;
+                charTitleText.text = $"{entry.characterName} ({lockWord})";
+            }
+            if (charDescText != null)
+            {
+                charDescText.font = defaultFontAsset;
+                charDescText.lineSpacing = 8f;
+                charDescText.text = lang == 1
+                    ? $"Point your AR camera at the {entry.characterName} Wayang card to unlock its 3D model, voice, and story here."
+                    : (lang == 2
+                        ? $"Arahake kamera AR menyang kertu Wayang {entry.characterName} kanggo mbukak model 3D, swara, lan critane."
+                        : $"Arahkan kamera AR ke kartu Wayang {entry.characterName} untuk membuka model 3D, suara, dan kisahnya di sini.");
+            }
+            if (descScrollRect != null) descScrollRect.verticalNormalizedPosition = 1f;
+            return;
         }
 
         ResolveLocalizedCardCopy(entry, lang, out string title, out string desc, out TMP_FontAsset targetFont);
@@ -1458,10 +1586,13 @@ public class WayangCardGallery : MonoBehaviour
         for (int i = 0; i < selectorLabels.Count; i++)
         {
             bool active = i == currentIndex;
+            bool unlocked = i < cards.Count && IsCharacterUnlocked(cards[i].characterName);
             if (selectorUnderlines[i] != null) selectorUnderlines[i].enabled = active;
             if (selectorLabels[i] != null)
             {
-                selectorLabels[i].color = active ? Ivory : MutedParchment;
+                selectorLabels[i].color = active
+                    ? Ivory
+                    : (unlocked ? MutedParchment : new Color(0.50f, 0.45f, 0.39f, 0.65f));
                 selectorLabels[i].fontStyle = active ? FontStyles.Bold : FontStyles.Normal;
             }
         }
@@ -1720,6 +1851,27 @@ public class WayangCardGallery : MonoBehaviour
         ApplyButtonFeedback(retryBtn, Brass, new Color(0.95f, 0.74f, 0.34f, 1f), new Color(0.76f, 0.54f, 0.16f, 1f));
         retryBtnText = CreateTMP("RetryTxt", retryGo.transform, "Coba Lagi", 24f, FontStyles.Bold, DrawerTeak);
         errorBadgeGo.SetActive(false);
+
+        // Locked card state plaque inside viewport
+        lockedBadgeGo = CreateStageControl("LockedBadge", stageAreaRt,
+            new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+            Vector2.zero, new Vector2(440f, 170f), new Color(0.078f, 0.059f, 0.043f, 0.96f), BrassHairline,
+            null, out Image lockBg, out _);
+        lockBg.raycastTarget = false;
+        lockedBadgeText = CreateTMP("LockTitleTxt", lockedBadgeGo.transform, "Kartu Terkunci", 28f, FontStyles.Bold, Brass);
+        RectTransform ltRt = lockedBadgeText.GetComponent<RectTransform>();
+        ltRt.anchorMin = new Vector2(0f, 0.52f);
+        ltRt.anchorMax = new Vector2(1f, 0.88f);
+        ltRt.offsetMin = new Vector2(20f, 0f);
+        ltRt.offsetMax = new Vector2(-20f, 0f);
+
+        lockedSubText = CreateTMP("LockSubTxt", lockedBadgeGo.transform, "Pindai kartu dengan kamera AR untuk membukanya.", 20f, FontStyles.Normal, BodyParchment);
+        RectTransform lsRt = lockedSubText.GetComponent<RectTransform>();
+        lsRt.anchorMin = new Vector2(0f, 0.12f);
+        lsRt.anchorMax = new Vector2(1f, 0.52f);
+        lsRt.offsetMin = new Vector2(20f, 0f);
+        lsRt.offsetMax = new Vector2(-20f, 0f);
+        lockedBadgeGo.SetActive(false);
 
         // 2. Brass-Capped Dark Teak Drawer (bottom ~34% portrait, right ~42% landscape)
         GameObject drawerGo = CreateRect("LoreDrawer", safeArea,

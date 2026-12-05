@@ -193,6 +193,7 @@ public class RemoteModelLoader : MonoBehaviour
 
     private void OnZapparTargetSeen()
     {
+        WayangCardGallery.UnlockCharacter(characterName);
         TriggerLoadIfNeeded();
     }
 
@@ -202,6 +203,7 @@ public class RemoteModelLoader : MonoBehaviour
         // When card is detected in view
         if (status.Status == Status.TRACKED || status.Status == Status.EXTENDED_TRACKED)
         {
+            WayangCardGallery.UnlockCharacter(characterName);
             TriggerLoadIfNeeded();
         }
     }
