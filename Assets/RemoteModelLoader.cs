@@ -187,7 +187,19 @@ public class RemoteModelLoader : MonoBehaviour
     {
         if (!hasLoaded && !isDownloading)
         {
-            _ = EnsureModelLoadedAsync();
+            RunLoadWithLogging();
+        }
+    }
+
+    private async void RunLoadWithLogging()
+    {
+        try
+        {
+            await EnsureModelLoadedAsync();
+        }
+        catch (Exception ex)
+        {
+            Debug.LogError($"[RemoteModelLoader] Unhandled model load error for '{characterName}': {ex}");
         }
     }
 

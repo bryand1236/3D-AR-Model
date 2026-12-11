@@ -43,6 +43,9 @@ public class StartupAssetDownloader_UGUI : MonoBehaviour
     private Image primaryBtnBorder;
     private TMP_Text primaryBtnText;
     private TMP_Text laterBtnText;
+    private RectTransform primaryBtnRt;
+    private RectTransform laterBtnRt;
+    private RectTransform promptDividerRt;
 
     // Downloading state
     private GameObject downloadingGroup;
@@ -164,8 +167,8 @@ public class StartupAssetDownloader_UGUI : MonoBehaviour
 
         bool landscape = w > h * 1.05f;
         isLandscapeLayout = landscape;
-        scaler.referenceResolution = landscape ? new Vector2(1705f, 960f) : new Vector2(960f, 1705f);
-        scaler.matchWidthOrHeight = landscape ? 0.5f : 0.25f;
+        scaler.referenceResolution = landscape ? new Vector2(1705f, 960f) : new Vector2(520f, 924f);
+        scaler.matchWidthOrHeight = landscape ? 0.5f : 0.20f;
         InvalidateCaches();
     }
 
@@ -191,7 +194,8 @@ public class StartupAssetDownloader_UGUI : MonoBehaviour
         if (key == lastPromptKey) return;
         lastPromptKey = key;
 
-        UpdateCardSize(760f, showCustomList ? 1140f : 560f, 820f, showCustomList ? 760f : 500f);
+        UpdateCardSize(480f, showCustomList ? 760f : 490f, 820f, showCustomList ? 720f : 440f);
+        ApplyPromptFooterLayout();
 
         titleText.text = L(lang, "Unduh Model Wayang 3D", "Download 3D Wayang Models", "Undhuh Modhel Wayang 3D");
         subtitleText.text = L(lang,
@@ -414,9 +418,9 @@ public class StartupAssetDownloader_UGUI : MonoBehaviour
         bodyWrapRt.offsetMin = new Vector2(32f, 26f);
         bodyWrapRt.offsetMax = new Vector2(-32f, -26f);
 
-        titleText = CreateLabel("Title", contentWrap.transform, "", 32f, FontStyles.Bold, WayangKelirUI.ParchmentIvory,
-            new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -24f), new Vector2(0f, 44f));
-        subtitleText = CreateLabel("Subtitle", contentWrap.transform, "", 22f, FontStyles.Normal, WayangKelirUI.MutedParchment,
+        titleText = CreateLabel("Title", contentWrap.transform, "", 24f, FontStyles.Bold, WayangKelirUI.ParchmentIvory,
+            new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -24f), new Vector2(0f, 38f));
+        subtitleText = CreateLabel("Subtitle", contentWrap.transform, "", 17f, FontStyles.Normal, WayangKelirUI.MutedParchment,
             new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -66f), new Vector2(0f, 36f));
 
         BuildPromptGroup(contentWrap.transform);
@@ -435,7 +439,7 @@ public class StartupAssetDownloader_UGUI : MonoBehaviour
         pgRt.offsetMin = new Vector2(0f, 0f);
         pgRt.offsetMax = new Vector2(0f, -92f);
 
-        summaryText = CreateLabel("SummaryTxt", promptGroup.transform, "", 24f, FontStyles.Normal, WayangKelirUI.BodyParchment,
+        summaryText = CreateLabel("SummaryTxt", promptGroup.transform, "", 19f, FontStyles.Normal, WayangKelirUI.BodyParchment,
             new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -24f), new Vector2(0f, 48f));
 
         customizeToggleGo = CreateKelirBtn("CustomizeToggleBtn", promptGroup.transform, new Vector2(0f, 1f), new Vector2(1f, 1f),
@@ -445,19 +449,19 @@ public class StartupAssetDownloader_UGUI : MonoBehaviour
                 showCustomList = !showCustomList;
                 lastPromptKey = -1;
             }, out _, out _);
-        customizeToggleText = CreateLabel("Lbl", customizeToggleGo.transform, "", 23f, FontStyles.Bold, WayangKelirUI.ParchmentIvory,
+        customizeToggleText = CreateLabel("Lbl", customizeToggleGo.transform, "", 18f, FontStyles.Bold, WayangKelirUI.ParchmentIvory,
             Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
 
         selectAllGo = CreateKelirBtn("SelectAllBtn", promptGroup.transform, new Vector2(0f, 1f), new Vector2(0.49f, 1f),
             new Vector2(0.5f, 1f), new Vector2(0f, -156f), new Vector2(0f, 54f),
             WayangKelirUI.ControlSurface, WayangKelirUI.BrassHairline, () => { StartupAssetDownloader.SelectAll(); lastPromptKey = -1; }, out _, out _);
-        selectAllText = CreateLabel("Lbl", selectAllGo.transform, "", 22f, FontStyles.Bold, WayangKelirUI.BodyParchment,
+        selectAllText = CreateLabel("Lbl", selectAllGo.transform, "", 18f, FontStyles.Bold, WayangKelirUI.BodyParchment,
             Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
 
         clearSelGo = CreateKelirBtn("ClearSelBtn", promptGroup.transform, new Vector2(0.51f, 1f), new Vector2(1f, 1f),
             new Vector2(0.5f, 1f), new Vector2(0f, -156f), new Vector2(0f, 54f),
             WayangKelirUI.ControlSurface, WayangKelirUI.BrassHairline, () => { StartupAssetDownloader.DeselectAll(); lastPromptKey = -1; }, out _, out _);
-        clearSelText = CreateLabel("Lbl", clearSelGo.transform, "", 22f, FontStyles.Bold, WayangKelirUI.BodyParchment,
+        clearSelText = CreateLabel("Lbl", clearSelGo.transform, "", 18f, FontStyles.Bold, WayangKelirUI.BodyParchment,
             Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
 
         // Scrollable Viewport anchored flexibly between top controls and bottom action footer
@@ -512,11 +516,11 @@ public class StartupAssetDownloader_UGUI : MonoBehaviour
                 new Vector2(0f, 0.5f), new Vector2(18f, 0f), new Vector2(26f, 26f),
                 WayangKelirUI.BrassAccent, WayangKelirUI.BrassAccent, out promptCheckBoxes[i], out promptCheckBorders[i]);
 
-            promptRowLabels[i] = CreateLabel("Name", row.transform, "", 25f, FontStyles.Normal, WayangKelirUI.ParchmentIvory,
+            promptRowLabels[i] = CreateLabel("Name", row.transform, "", 19f, FontStyles.Normal, WayangKelirUI.ParchmentIvory,
                 new Vector2(0f, 0f), new Vector2(0.68f, 1f), new Vector2(34f, 0f), new Vector2(-72f, 0f));
             promptRowLabels[i].alignment = TextAlignmentOptions.MidlineLeft;
 
-            promptRowStatuses[i] = CreateLabel("Status", row.transform, "", 22f, FontStyles.Bold, WayangKelirUI.ReadySage,
+            promptRowStatuses[i] = CreateLabel("Status", row.transform, "", 17f, FontStyles.Bold, WayangKelirUI.ReadySage,
                 new Vector2(0.68f, 0f), new Vector2(1f, 1f), new Vector2(-10f, 0f), new Vector2(-24f, 0f));
             promptRowStatuses[i].alignment = TextAlignmentOptions.MidlineRight;
         }
@@ -546,7 +550,8 @@ public class StartupAssetDownloader_UGUI : MonoBehaviour
         // Divider above action footer
         Image divImg = WayangKelirUI.CreateHorizontalRule("Divider", promptGroup.transform, new Vector2(0f, 0f), new Vector2(1f, 0f),
             1.5f, WayangKelirUI.DividerRule);
-        divImg.rectTransform.anchoredPosition = new Vector2(0f, 160f);
+        promptDividerRt = divImg.rectTransform;
+        promptDividerRt.anchoredPosition = new Vector2(0f, 160f);
 
         GameObject primGo = CreateKelirBtn("PrimaryBtn", promptGroup.transform, new Vector2(0f, 0f), new Vector2(1f, 0f),
             new Vector2(0.5f, 0f), new Vector2(0f, 78f), new Vector2(0f, 68f),
@@ -555,14 +560,38 @@ public class StartupAssetDownloader_UGUI : MonoBehaviour
                 if (StartupAssetDownloader.GetSelectedMissingCount() > 0) dl.StartDownloadSelected();
                 else dl.CloseDialog();
             }, out primaryBtnBg, out primaryBtnBorder);
-        primaryBtnText = CreateLabel("Lbl", primGo.transform, "", 25f, FontStyles.Bold, WayangKelirUI.DrawerTeak,
+        primaryBtnRt = primGo.GetComponent<RectTransform>();
+        primaryBtnText = CreateLabel("Lbl", primGo.transform, "", 21f, FontStyles.Bold, WayangKelirUI.DrawerTeak,
             Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
 
         GameObject laterGo = CreateKelirBtn("LaterBtn", promptGroup.transform, new Vector2(0f, 0f), new Vector2(1f, 0f),
             new Vector2(0.5f, 0f), new Vector2(0f, 2f), new Vector2(0f, 64f),
             WayangKelirUI.ControlSurface, WayangKelirUI.BrassHairline, () => dl.CloseDialog(), out _, out _);
-        laterBtnText = CreateLabel("Lbl", laterGo.transform, "", 22f, FontStyles.Normal, WayangKelirUI.BodyParchment,
+        laterBtnRt = laterGo.GetComponent<RectTransform>();
+        laterBtnText = CreateLabel("Lbl", laterGo.transform, "", 18f, FontStyles.Normal, WayangKelirUI.BodyParchment,
             Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+    }
+
+    private void ApplyPromptFooterLayout()
+    {
+        if (promptDividerRt != null)
+        {
+            promptDividerRt.anchoredPosition = new Vector2(0f, isLandscapeLayout ? 82f : 160f);
+        }
+        if (primaryBtnRt != null)
+        {
+            primaryBtnRt.anchorMin = isLandscapeLayout ? new Vector2(0.52f, 0f) : new Vector2(0f, 0f);
+            primaryBtnRt.anchorMax = new Vector2(1f, 0f);
+            primaryBtnRt.anchoredPosition = new Vector2(0f, isLandscapeLayout ? 2f : 78f);
+            primaryBtnRt.sizeDelta = new Vector2(0f, isLandscapeLayout ? 64f : 68f);
+        }
+        if (laterBtnRt != null)
+        {
+            laterBtnRt.anchorMin = new Vector2(0f, 0f);
+            laterBtnRt.anchorMax = isLandscapeLayout ? new Vector2(0.48f, 0f) : new Vector2(1f, 0f);
+            laterBtnRt.anchoredPosition = new Vector2(0f, 2f);
+            laterBtnRt.sizeDelta = new Vector2(0f, 64f);
+        }
     }
 
     private void BuildDownloadingGroup(Transform parent)
@@ -573,7 +602,7 @@ public class StartupAssetDownloader_UGUI : MonoBehaviour
         dgRt.offsetMin = Vector2.zero;
         dgRt.offsetMax = new Vector2(0f, -82f);
 
-        dlStatusText = CreateLabel("StatusMsg", downloadingGroup.transform, "", 24f, FontStyles.Normal, WayangKelirUI.BrassAccent,
+        dlStatusText = CreateLabel("StatusMsg", downloadingGroup.transform, "", 19f, FontStyles.Normal, WayangKelirUI.BrassAccent,
             new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -14f), new Vector2(0f, 38f));
 
         GameObject track = WayangKelirUI.CreateFramedPlate("ProgressTrack", downloadingGroup.transform, new Vector2(0f, 1f), new Vector2(1f, 1f),
@@ -589,7 +618,7 @@ public class StartupAssetDownloader_UGUI : MonoBehaviour
         fillImg.raycastTarget = false;
         barFillRt = fillGo.GetComponent<RectTransform>();
 
-        barPctText = CreateLabel("PctLbl", track.transform, "0%", 22f, FontStyles.Bold, WayangKelirUI.ParchmentIvory,
+        barPctText = CreateLabel("PctLbl", track.transform, "0%", 18f, FontStyles.Bold, WayangKelirUI.ParchmentIvory,
             Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
 
         // Scrollable list of downloads so even short landscape screens never clip
@@ -625,11 +654,11 @@ public class StartupAssetDownloader_UGUI : MonoBehaviour
                 new Vector2(0.5f, 1f), new Vector2(0f, rowY), new Vector2(0f, 66f),
                 WayangKelirUI.ControlSurface, WayangKelirUI.QuietRule, out dlRowBgs[i], out dlRowBorders[i]);
 
-            dlRowLabels[i] = CreateLabel("Name", row.transform, "", 23f, FontStyles.Normal, WayangKelirUI.ParchmentIvory,
+            dlRowLabels[i] = CreateLabel("Name", row.transform, "", 19f, FontStyles.Normal, WayangKelirUI.ParchmentIvory,
                 new Vector2(0f, 0f), new Vector2(0.68f, 1f), new Vector2(14f, 0f), new Vector2(-18f, 0f));
             dlRowLabels[i].alignment = TextAlignmentOptions.MidlineLeft;
 
-            dlRowStatuses[i] = CreateLabel("Status", row.transform, "", 22f, FontStyles.Bold, WayangKelirUI.BodyParchment,
+            dlRowStatuses[i] = CreateLabel("Status", row.transform, "", 17f, FontStyles.Bold, WayangKelirUI.BodyParchment,
                 new Vector2(0.68f, 0f), new Vector2(1f, 1f), new Vector2(-10f, 0f), new Vector2(-24f, 0f));
             dlRowStatuses[i].alignment = TextAlignmentOptions.MidlineRight;
         }
@@ -639,7 +668,7 @@ public class StartupAssetDownloader_UGUI : MonoBehaviour
         GameObject cancelGo = CreateKelirBtn("CancelDlBtn", downloadingGroup.transform, new Vector2(0f, 0f), new Vector2(1f, 0f),
             new Vector2(0.5f, 0f), new Vector2(0f, 4f), new Vector2(0f, 66f),
             WayangKelirUI.ControlSurface, WayangKelirUI.BrassHairline, () => dl.CancelDownloads(), out _, out _);
-        cancelDlText = CreateLabel("Lbl", cancelGo.transform, "", 23f, FontStyles.Bold, WayangKelirUI.ParchmentIvory,
+        cancelDlText = CreateLabel("Lbl", cancelGo.transform, "", 19f, FontStyles.Bold, WayangKelirUI.ParchmentIvory,
             Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
     }
 

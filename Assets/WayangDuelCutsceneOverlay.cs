@@ -277,27 +277,27 @@ public class WayangDuelCutsceneOverlay : MonoBehaviour
         bool landscape = w > h * 1.05f;
         isLandscapeLayout = landscape;
 
-        scaler.referenceResolution = landscape ? new Vector2(1920f, 1080f) : new Vector2(1080f, 1920f);
-        scaler.matchWidthOrHeight = landscape ? 0.5f : 0.25f;
+        scaler.referenceResolution = landscape ? new Vector2(1920f, 1080f) : new Vector2(560f, 996f);
+        scaler.matchWidthOrHeight = landscape ? 0.5f : 0.20f;
 
         if (matchupRt != null)
         {
-            matchupRt.anchoredPosition = new Vector2(0f, landscape ? -18f : -48f);
-            matchupRt.sizeDelta = landscape ? new Vector2(680f, 98f) : new Vector2(680f, 118f);
+            matchupRt.anchoredPosition = new Vector2(0f, landscape ? -18f : -32f);
+            matchupRt.sizeDelta = landscape ? new Vector2(680f, 98f) : new Vector2(480f, 92f);
         }
         if (clashBadgeRt != null)
         {
-            clashBadgeRt.sizeDelta = landscape ? new Vector2(580f, 120f) : new Vector2(540f, 132f);
+            clashBadgeRt.sizeDelta = landscape ? new Vector2(580f, 120f) : new Vector2(440f, 108f);
         }
         if (duelHpRt != null)
         {
-            duelHpRt.anchoredPosition = new Vector2(0f, landscape ? -136f : -252f);
-            duelHpRt.sizeDelta = landscape ? new Vector2(860f, 104f) : new Vector2(920f, 118f);
+            duelHpRt.anchoredPosition = new Vector2(0f, landscape ? -136f : -180f);
+            duelHpRt.sizeDelta = landscape ? new Vector2(860f, 104f) : new Vector2(510f, 96f);
         }
         if (actionBarRt != null)
         {
-            actionBarRt.anchoredPosition = new Vector2(0f, landscape ? 330f : 656f);
-            actionBarRt.sizeDelta = landscape ? new Vector2(640f, 70f) : new Vector2(700f, 78f);
+            actionBarRt.anchoredPosition = new Vector2(0f, landscape ? 330f : 380f);
+            actionBarRt.sizeDelta = landscape ? new Vector2(640f, 70f) : new Vector2(490f, 68f);
         }
     }
 

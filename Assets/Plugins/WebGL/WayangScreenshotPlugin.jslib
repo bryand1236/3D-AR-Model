@@ -58,7 +58,7 @@ mergeInto(LibraryManager.library, {
                 "@media (min-width:460px){.wy-shell{border:1px solid #32271b;border-radius:16px;height:min(92dvh,844px)}}",
                 ".wy-nav{height:64px;flex-shrink:0;padding:12px 18px;background:#140f0b;border-bottom:1px solid #32271b;display:flex;align-items:center;justify-content:space-between;gap:12px}",
                 ".wy-nav-title{font-size:19px;font-weight:700;line-height:1.2;color:#f7efe2;margin:0}",
-                ".wy-icon-btn{width:40px;height:40px;min-width:40px;border-radius:10px;background:#18120c;border:1px solid #32271b;color:#f7efe2;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0;transition:background-color .14s ease,border-color .14s ease}",
+                ".wy-icon-btn{width:44px;height:44px;min-width:44px;border-radius:10px;background:#18120c;border:1px solid #32271b;color:#f7efe2;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0;transition:background-color .14s ease,border-color .14s ease}",
                 ".wy-icon-btn:hover{background:#7a241e;border-color:#9e7838}",
                 ".wy-body{flex:1;min-height:0;min-width:0;display:flex;flex-direction:column;overflow:hidden}",
                 ".wy-preview-band{flex:1;min-height:0;min-width:0;padding:16px;background:radial-gradient(circle at 50% 48%,#2b1f16,#120d09 78%);display:flex;align-items:center;justify-content:center;overflow:hidden}",
@@ -239,7 +239,17 @@ mergeInto(LibraryManager.library, {
             shareBtn.className = "wy-btn wy-primary";
             shareBtn.innerHTML = shareSvg + "<span>" + t.save + "</span>";
             shareBtn.onclick = function () {
-                navigator.share({ files: [opts.shareFile], title: opts.shareTitle || "Wayang AR" }).catch(function () {});
+                navigator.share({ files: [opts.shareFile], title: opts.shareTitle || "Wayang AR" }).catch(function (err) {
+                    if (err && err.name === "AbortError") return;
+                    if (typeof console !== "undefined" && console.warn) console.warn("[WayangAR] Share failed, falling back to download:", err);
+                    var dl = document.createElement("a");
+                    dl.href = opts.blobUrl;
+                    dl.download = opts.filename;
+                    dl.style.display = "none";
+                    document.body.appendChild(dl);
+                    dl.click();
+                    document.body.removeChild(dl);
+                });
             };
             actionsWrap.appendChild(shareBtn);
             primaryBtnEl = shareBtn;
@@ -316,20 +326,6 @@ mergeInto(LibraryManager.library, {
         copy.set(bytes);
         var blob = new Blob([copy], { type: "image/png" });
         var blobUrl = URL.createObjectURL(blob);
-        var isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent || "") ||
-            (/Macintosh/.test(navigator.userAgent || "") && "ontouchend" in document);
-
-        if (!isMobile) {
-            try {
-                var autoLink = document.createElement("a");
-                autoLink.style.display = "none";
-                autoLink.href = blobUrl;
-                autoLink.download = filename;
-                document.body.appendChild(autoLink);
-                autoLink.click();
-                document.body.removeChild(autoLink);
-            } catch (e) {}
-        }
 
         var lang = langIdx | 0;
         var strings = lang === 1

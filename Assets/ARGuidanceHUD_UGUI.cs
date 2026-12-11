@@ -282,7 +282,7 @@ public class ARGuidanceHUD_UGUI : MonoBehaviour
         if (dockRt != null)
         {
             dockRt.anchoredPosition = new Vector2(0f, landscape ? 10f : 20f);
-            dockRt.sizeDelta = landscape ? new Vector2(520f, 260f) : new Vector2(510f, 320f);
+            dockRt.sizeDelta = landscape ? new Vector2(520f, 260f) : new Vector2(456f, 320f);
         }
         if (previewNavRt != null)
         {
@@ -336,7 +336,7 @@ public class ARGuidanceHUD_UGUI : MonoBehaviour
 
         if (cacheCardRt != null)
         {
-            cacheCardRt.sizeDelta = landscape ? new Vector2(540f, 270f) : new Vector2(500f, 290f);
+            cacheCardRt.sizeDelta = landscape ? new Vector2(540f, 270f) : new Vector2(448f, 290f);
         }
         if (settingsCardRt != null)
         {
@@ -371,7 +371,7 @@ public class ARGuidanceHUD_UGUI : MonoBehaviour
         // 2. Top-Right Action Buttons (recalculate packed offsets only when flags or language change)
         bool showCam = false;
 #if !UNITY_WEBGL
-        showCam = hud.ShowCameraSwitchButton;
+        showCam = hud.ShowCameraSwitchButton && !hud.IsZapparScene;
 #endif
         bool isRec = hud.IsRecordingVideo;
         bool showSettingsBtn = !isRec;
@@ -818,7 +818,7 @@ public class ARGuidanceHUD_UGUI : MonoBehaviour
             if (settingsCacheRuleGo != null) settingsCacheRuleGo.SetActive(showCacheRow);
             if (settingsCardRt != null)
             {
-                float cardW = landscape ? 580f : 500f;
+                float cardW = landscape ? 580f : 448f;
                 float cardH = landscape ? (showCacheRow ? 462f : 388f) : (showCacheRow ? 566f : 468f);
                 settingsCardRt.sizeDelta = new Vector2(cardW, cardH);
             }

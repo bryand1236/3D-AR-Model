@@ -597,13 +597,16 @@ public class WayangCardGallery : MonoBehaviour
         kelirGo.transform.localScale = new Vector3(18f, 18f, 1f);
         Destroy(kelirGo.GetComponent<Collider>());
         kelirBackdropRenderer = kelirGo.GetComponent<MeshRenderer>();
-        Shader unlitShader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Texture") ?? Shader.Find("Standard");
-        kelirBackdropMaterial = new Material(unlitShader);
-        Texture2D kelirTex = MakeKelirBackdropTexture(256);
-        ownedTextures.Add(kelirTex);
-        kelirBackdropMaterial.mainTexture = kelirTex;
-        kelirBackdropMaterial.color = Color.white;
-        kelirBackdropRenderer.sharedMaterial = kelirBackdropMaterial;
+        Shader unlitShader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color") ?? Shader.Find("Unlit/Texture") ?? Shader.Find("Sprites/Default") ?? Shader.Find("Standard");
+        if (unlitShader != null)
+        {
+            kelirBackdropMaterial = new Material(unlitShader);
+            Texture2D kelirTex = MakeKelirBackdropTexture(256);
+            ownedTextures.Add(kelirTex);
+            kelirBackdropMaterial.mainTexture = kelirTex;
+            kelirBackdropMaterial.color = Color.white;
+            kelirBackdropRenderer.sharedMaterial = kelirBackdropMaterial;
+        }
         kelirBackdropRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         kelirBackdropRenderer.receiveShadows = false;
 
@@ -645,13 +648,20 @@ public class WayangCardGallery : MonoBehaviour
         slab.transform.localScale = new Vector3(1.5f, 0.03f, 2.2f);
         Destroy(slab.GetComponent<Collider>());
         cardBodyRenderer = slab.GetComponent<MeshRenderer>();
-        Shader litShader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
-        cardSlabMaterial = new Material(litShader);
-        cardSlabMaterial.color = new Color(0.14f, 0.09f, 0.06f, 1f);
-        cardBodyRenderer.sharedMaterial = cardSlabMaterial;
+        Shader litShader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard") ?? unlitShader;
+        if (litShader != null)
+        {
+            cardSlabMaterial = new Material(litShader);
+            cardSlabMaterial.color = new Color(0.14f, 0.09f, 0.06f, 1f);
+            cardBodyRenderer.sharedMaterial = cardSlabMaterial;
+        }
 
-        lockedSilhouetteMaterial = new Material(unlitShader);
-        lockedSilhouetteMaterial.color = new Color(0.055f, 0.039f, 0.027f, 1f);
+        Shader silShader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color") ?? Shader.Find("Sprites/Default") ?? litShader;
+        if (silShader != null)
+        {
+            lockedSilhouetteMaterial = new Material(silShader);
+            lockedSilhouetteMaterial.color = new Color(0.095f, 0.068f, 0.048f, 1f);
+        }
 
         GameObject frontQuad = GameObject.CreatePrimitive(PrimitiveType.Quad);
         frontQuad.name = "GalleryCardFront";
@@ -1852,25 +1862,25 @@ public class WayangCardGallery : MonoBehaviour
         retryBtnText = CreateTMP("RetryTxt", retryGo.transform, "Coba Lagi", 24f, FontStyles.Bold, DrawerTeak);
         errorBadgeGo.SetActive(false);
 
-        // Locked card state plaque inside viewport
+        // Locked card state plaque in lower third so 3D puppet silhouette stays unobstructed
         lockedBadgeGo = CreateStageControl("LockedBadge", stageAreaRt,
-            new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-            Vector2.zero, new Vector2(440f, 170f), new Color(0.078f, 0.059f, 0.043f, 0.96f), BrassHairline,
+            new Vector2(0.5f, 0.24f), new Vector2(0.5f, 0.24f), new Vector2(0.5f, 0.5f),
+            Vector2.zero, new Vector2(380f, 110f), new Color(0.078f, 0.059f, 0.043f, 0.94f), BrassHairline,
             null, out Image lockBg, out _);
         lockBg.raycastTarget = false;
-        lockedBadgeText = CreateTMP("LockTitleTxt", lockedBadgeGo.transform, "Kartu Terkunci", 28f, FontStyles.Bold, Brass);
+        lockedBadgeText = CreateTMP("LockTitleTxt", lockedBadgeGo.transform, "Kartu Terkunci", 24f, FontStyles.Bold, Ivory);
         RectTransform ltRt = lockedBadgeText.GetComponent<RectTransform>();
         ltRt.anchorMin = new Vector2(0f, 0.52f);
-        ltRt.anchorMax = new Vector2(1f, 0.88f);
-        ltRt.offsetMin = new Vector2(20f, 0f);
-        ltRt.offsetMax = new Vector2(-20f, 0f);
+        ltRt.anchorMax = new Vector2(1f, 0.90f);
+        ltRt.offsetMin = new Vector2(16f, 0f);
+        ltRt.offsetMax = new Vector2(-16f, 0f);
 
-        lockedSubText = CreateTMP("LockSubTxt", lockedBadgeGo.transform, "Pindai kartu dengan kamera AR untuk membukanya.", 20f, FontStyles.Normal, BodyParchment);
+        lockedSubText = CreateTMP("LockSubTxt", lockedBadgeGo.transform, "Pindai kartu dengan kamera AR untuk membukanya.", 17f, FontStyles.Normal, BodyParchment);
         RectTransform lsRt = lockedSubText.GetComponent<RectTransform>();
-        lsRt.anchorMin = new Vector2(0f, 0.12f);
+        lsRt.anchorMin = new Vector2(0f, 0.10f);
         lsRt.anchorMax = new Vector2(1f, 0.52f);
-        lsRt.offsetMin = new Vector2(20f, 0f);
-        lsRt.offsetMax = new Vector2(-20f, 0f);
+        lsRt.offsetMin = new Vector2(16f, 0f);
+        lsRt.offsetMax = new Vector2(-16f, 0f);
         lockedBadgeGo.SetActive(false);
 
         // 2. Brass-Capped Dark Teak Drawer (bottom ~34% portrait, right ~42% landscape)
