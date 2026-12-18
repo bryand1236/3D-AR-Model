@@ -199,6 +199,7 @@ public class WayangCardGallery : MonoBehaviour
     private RectTransform dragHintRt;
     private RectTransform loadingBadgeRt;
     private RectTransform errorBadgeRt;
+    private RectTransform lockedBadgeRt;
     private RectTransform charBarRt;
     private RectTransform prevTabBtnRt;
     private RectTransform nextTabBtnRt;
@@ -333,7 +334,15 @@ public class WayangCardGallery : MonoBehaviour
             Destroy(renderTexture);
             renderTexture = null;
         }
-        if (instance == this) instance = null;
+        if (instance == this)
+        {
+            if (galleryIconTex != null)
+            {
+                Destroy(galleryIconTex);
+                galleryIconTex = null;
+            }
+            instance = null;
+        }
     }
 
     public void Open(string preferredCharacterName = null)
@@ -396,6 +405,14 @@ public class WayangCardGallery : MonoBehaviour
         if (rootPanel != null) rootPanel.SetActive(false);
         if (galleryCamera != null) galleryCamera.enabled = false;
         if (stageRoot != null) stageRoot.SetActive(false);
+        if (renderTexture != null)
+        {
+            if (galleryCamera != null) galleryCamera.targetTexture = null;
+            if (viewportImage != null) viewportImage.texture = null;
+            renderTexture.Release();
+            Destroy(renderTexture);
+            renderTexture = null;
+        }
     }
 
     public void Toggle(string preferredCharacterName = null)
@@ -697,6 +714,11 @@ public class WayangCardGallery : MonoBehaviour
         float stageFracH = isLandscape ? 1.0f : 0.62f;
         int stagePixelH = Mathf.Clamp(Mathf.RoundToInt(Screen.height * stageFracH), 480, 1080);
 
+        if (viewportRect != null && (viewportRect.rect.width <= 20f || viewportRect.rect.height <= 20f))
+        {
+            Canvas.ForceUpdateCanvases();
+        }
+
         int targetH = stagePixelH;
         int targetW = targetH;
         if (viewportRect != null && viewportRect.rect.width > 20f && viewportRect.rect.height > 20f)
@@ -714,7 +736,7 @@ public class WayangCardGallery : MonoBehaviour
                 Destroy(renderTexture);
             }
             renderTexture = new RenderTexture(targetW, targetH, 24, RenderTextureFormat.ARGB32);
-            renderTexture.antiAliasing = 2;
+            renderTexture.antiAliasing = (Application.platform == RuntimePlatform.WebGLPlayer || Application.isMobilePlatform) ? 1 : 2;
             renderTexture.Create();
             galleryCamera.targetTexture = renderTexture;
             viewportImage.texture = renderTexture;
@@ -794,17 +816,19 @@ public class WayangCardGallery : MonoBehaviour
                 }
             }
 
-            // Fade drag hint after first viewport interaction
+            // Fade drag hint after first viewport interaction (only for unlocked characters)
             if (dragHintGroup != null)
             {
+                bool currentUnlocked = currentIndex >= 0 && currentIndex < cards.Count
+                    && IsCharacterUnlocked(cards[currentIndex].characterName);
                 float targetHintA = hasInteractedInViewport ? 0f : 1f;
                 dragHintAlpha = Mathf.MoveTowards(dragHintAlpha, targetHintA, Time.unscaledDeltaTime * 2.2f);
                 dragHintGroup.alpha = dragHintAlpha;
-                if (dragHintScrimGo != null && dragHintAlpha <= 0.01f && hasInteractedInViewport)
+                if (dragHintScrimGo != null && (!currentUnlocked || (dragHintAlpha <= 0.01f && hasInteractedInViewport)))
                 {
                     dragHintScrimGo.SetActive(false);
                 }
-                else if (dragHintScrimGo != null && !hasInteractedInViewport && !dragHintScrimGo.activeSelf)
+                else if (dragHintScrimGo != null && currentUnlocked && !hasInteractedInViewport && !dragHintScrimGo.activeSelf)
                 {
                     dragHintScrimGo.SetActive(true);
                 }
@@ -841,21 +865,25 @@ public class WayangCardGallery : MonoBehaviour
         if (kb.escapeKey.wasPressedThisFrame) Close();
         else if (cards.Count > 0)
         {
+            bool unlocked = currentIndex >= 0 && currentIndex < cards.Count
+                && IsCharacterUnlocked(cards[currentIndex].characterName);
             if (kb.leftArrowKey.wasPressedThisFrame) SelectCard(currentIndex - 1, playAudio: true);
             else if (kb.rightArrowKey.wasPressedThisFrame) SelectCard(currentIndex + 1, playAudio: true);
             else if (kb.rKey.wasPressedThisFrame) ResetCameraView();
-            else if (kb.mKey.wasPressedThisFrame) ToggleViewMode();
-            else if (kb.spaceKey.wasPressedThisFrame) PlayCurrentCharacterSound();
+            else if (unlocked && kb.mKey.wasPressedThisFrame) ToggleViewMode();
+            else if (unlocked && kb.spaceKey.wasPressedThisFrame) PlayCurrentCharacterSound();
         }
 #elif ENABLE_LEGACY_INPUT_MANAGER
         if (Input.GetKeyDown(KeyCode.Escape)) Close();
         else if (cards.Count > 0)
         {
+            bool unlocked = currentIndex >= 0 && currentIndex < cards.Count
+                && IsCharacterUnlocked(cards[currentIndex].characterName);
             if (Input.GetKeyDown(KeyCode.LeftArrow)) SelectCard(currentIndex - 1, playAudio: true);
             else if (Input.GetKeyDown(KeyCode.RightArrow)) SelectCard(currentIndex + 1, playAudio: true);
             else if (Input.GetKeyDown(KeyCode.R)) ResetCameraView();
-            else if (Input.GetKeyDown(KeyCode.M)) ToggleViewMode();
-            else if (Input.GetKeyDown(KeyCode.Space)) PlayCurrentCharacterSound();
+            else if (unlocked && Input.GetKeyDown(KeyCode.M)) ToggleViewMode();
+            else if (unlocked && Input.GetKeyDown(KeyCode.Space)) PlayCurrentCharacterSound();
         }
 #endif
     }
@@ -961,6 +989,10 @@ public class WayangCardGallery : MonoBehaviour
         }
 
         bool unlocked = IsCharacterUnlocked(entry.characterName);
+        if (!unlocked && cardOnlyMode)
+        {
+            cardOnlyMode = false;
+        }
 
         // Update 3D card slab proportions & materials (silhouette when locked)
         if (cardBodyRenderer != null)
@@ -1003,7 +1035,10 @@ public class WayangCardGallery : MonoBehaviour
         if (galleryAudioSource != null && galleryAudioSource.isPlaying) galleryAudioSource.Stop();
 
         int version = ++loadVersion;
-        _ = LoadOrShowEntryModelAsync(entry, version);
+        if (!cardOnlyMode)
+        {
+            _ = LoadOrShowEntryModelAsync(entry, version);
+        }
     }
 
     private async Task LoadOrShowEntryModelAsync(CardEntry entry, int version)
@@ -1021,7 +1056,7 @@ public class WayangCardGallery : MonoBehaviour
             while (entry.isLoadingModel)
             {
                 await Task.Yield();
-                if (this == null) return;
+                if (this == null || !isOpen || version != loadVersion || !cards.Contains(entry)) return;
             }
             if (entry.cachedModelInstance != null)
             {
@@ -1067,6 +1102,12 @@ public class WayangCardGallery : MonoBehaviour
                 if (allowLocalCache && File.Exists(cachedFilePath))
                 {
                     gltfOk = await gltf.Load("file://" + cachedFilePath);
+                    if (this == null || !isOpen || version != loadVersion || !cards.Contains(entry))
+                    {
+                        gltf.Dispose();
+                        gltf = null;
+                        return;
+                    }
                 }
                 else if (config != null && !string.IsNullOrEmpty(entry.modelFileName))
                 {
@@ -1079,7 +1120,7 @@ public class WayangCardGallery : MonoBehaviour
                             while (!op.isDone)
                             {
                                 await Task.Yield();
-                                if (this == null)
+                                if (this == null || !isOpen || version != loadVersion || !cards.Contains(entry))
                                 {
                                     gltf.Dispose();
                                     gltf = null;
@@ -1094,7 +1135,7 @@ public class WayangCardGallery : MonoBehaviour
                     }
                 }
 
-                if (this == null)
+                if (this == null || !isOpen || version != loadVersion || !cards.Contains(entry))
                 {
                     gltf.Dispose();
                     gltf = null;
@@ -1107,7 +1148,7 @@ public class WayangCardGallery : MonoBehaviour
                     loadedRoot.transform.SetParent(modelMount, false);
                     var instantiator = new GameObjectInstantiator(gltf, loadedRoot.transform);
                     await gltf.InstantiateMainSceneAsync(instantiator);
-                    if (this == null)
+                    if (this == null || !isOpen || version != loadVersion || !cards.Contains(entry))
                     {
                         Destroy(loadedRoot);
                         gltf.Dispose();
@@ -1134,7 +1175,7 @@ public class WayangCardGallery : MonoBehaviour
                     if (entry.loader != null)
                     {
                         GameObject sceneModel = await entry.loader.EnsureModelLoadedAsync();
-                        if (this == null) return;
+                        if (this == null || !isOpen || version != loadVersion || !cards.Contains(entry)) return;
                         if (sceneModel != null && entry.cachedModelInstance == null)
                         {
                             loadedRoot = Instantiate(sceneModel, modelMount, false);
@@ -1423,10 +1464,14 @@ public class WayangCardGallery : MonoBehaviour
         if (currentIndex < 0 || currentIndex >= cards.Count) return;
         CardEntry entry = cards[currentIndex];
         bool unlocked = IsCharacterUnlocked(entry.characterName);
+        if (!unlocked && cardOnlyMode)
+        {
+            cardOnlyMode = false;
+        }
 
         if (modeBtnRt != null) modeBtnRt.gameObject.SetActive(unlocked);
         if (resetBtnRt != null) resetBtnRt.gameObject.SetActive(true);
-        if (dragHintScrimGo != null) dragHintScrimGo.SetActive(true);
+        if (dragHintScrimGo != null) dragHintScrimGo.SetActive(unlocked && !hasInteractedInViewport);
 
         if (soundBtnGo != null)
         {
@@ -1549,7 +1594,7 @@ public class WayangCardGallery : MonoBehaviour
         if (selectorStripContent == null) return;
 
         bool compactLayout = Mathf.Min(Screen.width, Screen.height) < 900 || Application.isMobilePlatform || Screen.width <= Screen.height * 1.05f;
-        float tabH = compactLayout ? 64f : 64f;
+        float tabH = compactLayout ? 68f : 64f;
 
         for (int i = 0; i < cards.Count; i++)
         {
@@ -1566,11 +1611,13 @@ public class WayangCardGallery : MonoBehaviour
             tabBtn.onClick.AddListener(() => SelectCard(idx, playAudio: true));
 
             LayoutElement le = tabGo.AddComponent<LayoutElement>();
-            le.minWidth = compactLayout ? 72f : 68f;
+            le.minWidth = compactLayout ? 76f : 68f;
             le.preferredWidth = Mathf.Clamp(cards[i].characterName.Length * 14f + 24f, 76f, 168f);
             le.minHeight = tabH;
 
             TMP_Text lbl = CreateTMP("Label", tabGo.transform, cards[i].characterName, 24f, FontStyles.Normal, MutedParchment);
+            lbl.textWrappingMode = TextWrappingModes.NoWrap;
+            lbl.overflowMode = TextOverflowModes.Ellipsis;
             RectTransform lblRt = lbl.GetComponent<RectTransform>();
             lblRt.offsetMin = new Vector2(6f, 6f);
             lblRt.offsetMax = new Vector2(-6f, 0f);
@@ -1696,13 +1743,13 @@ public class WayangCardGallery : MonoBehaviour
         counterText.alignment = TextAlignmentOptions.Center;
         RectTransform ctRt = counterText.GetComponent<RectTransform>();
         ctRt.anchorMin = new Vector2(0f, 0f);
-        ctRt.anchorMax = new Vector2(0.38f, 1f);
+        ctRt.anchorMax = new Vector2(1f, 1f);
         ctRt.offsetMin = new Vector2(10f, 2f);
-        ctRt.offsetMax = Vector2.zero;
+        ctRt.offsetMax = new Vector2(-162f, -2f);
 
         GameObject langBtnGo = CreateStageControl("LangBtn", rightCluster.transform,
-            new Vector2(0.40f, 0.5f), new Vector2(0.40f, 0.5f), new Vector2(0f, 0.5f),
-            Vector2.zero, new Vector2(78f, 46f), BlencongGlow, BrassHairline, () =>
+            new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f),
+            new Vector2(-84f, 0f), new Vector2(78f, 48f), BlencongGlow, BrassHairline, () =>
             {
                 if (ARAudioManager.Instance != null) ARAudioManager.Instance.PlayButtonClick();
                 LanguageSwitcher.SetGlobalLanguage((LanguageSwitcher.GlobalLanguageIndex + 1) % 3);
@@ -1712,7 +1759,7 @@ public class WayangCardGallery : MonoBehaviour
 
         GameObject closeBtnGo = CreateStageControl("CloseBtn", rightCluster.transform,
             new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f),
-            new Vector2(-10f, 0f), new Vector2(68f, 48f), Color.white, Color.clear, () =>
+            new Vector2(-6f, 0f), new Vector2(68f, 48f), Color.white, Color.clear, () =>
             {
                 if (ARAudioManager.Instance != null) ARAudioManager.Instance.PlayButtonClick();
                 Close();
@@ -1820,9 +1867,9 @@ public class WayangCardGallery : MonoBehaviour
         dhRt.offsetMin = new Vector2(16f, 4f);
         dhRt.offsetMax = new Vector2(-16f, -4f);
 
-        // Loading indicator inside viewport
+        // Loading indicator inside viewport (lower-mid so it never collides with LockedBadge above)
         loadingBadgeGo = CreateStageControl("LoadingBadge", stageAreaRt,
-            new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+            new Vector2(0.5f, 0.40f), new Vector2(0.5f, 0.40f), new Vector2(0.5f, 0.5f),
             Vector2.zero, new Vector2(340f, 68f), new Color(0.078f, 0.059f, 0.043f, 0.94f), Brass,
             null, out Image loadBg, out _);
         loadingBadgeRt = loadingBadgeGo.GetComponent<RectTransform>();
@@ -1862,11 +1909,12 @@ public class WayangCardGallery : MonoBehaviour
         retryBtnText = CreateTMP("RetryTxt", retryGo.transform, "Coba Lagi", 24f, FontStyles.Bold, DrawerTeak);
         errorBadgeGo.SetActive(false);
 
-        // Locked card state plaque in lower third so 3D puppet silhouette stays unobstructed
+        // Locked card state plaque in upper-center so loading badge, actions & drag hint stay unobstructed
         lockedBadgeGo = CreateStageControl("LockedBadge", stageAreaRt,
-            new Vector2(0.5f, 0.24f), new Vector2(0.5f, 0.24f), new Vector2(0.5f, 0.5f),
+            new Vector2(0.5f, 0.70f), new Vector2(0.5f, 0.70f), new Vector2(0.5f, 0.5f),
             Vector2.zero, new Vector2(380f, 110f), new Color(0.078f, 0.059f, 0.043f, 0.94f), BrassHairline,
             null, out Image lockBg, out _);
+        lockedBadgeRt = lockedBadgeGo.GetComponent<RectTransform>();
         lockBg.raycastTarget = false;
         lockedBadgeText = CreateTMP("LockTitleTxt", lockedBadgeGo.transform, "Kartu Terkunci", 24f, FontStyles.Bold, Ivory);
         RectTransform ltRt = lockedBadgeText.GetComponent<RectTransform>();
@@ -1875,7 +1923,7 @@ public class WayangCardGallery : MonoBehaviour
         ltRt.offsetMin = new Vector2(16f, 0f);
         ltRt.offsetMax = new Vector2(-16f, 0f);
 
-        lockedSubText = CreateTMP("LockSubTxt", lockedBadgeGo.transform, "Pindai kartu dengan kamera AR untuk membukanya.", 17f, FontStyles.Normal, BodyParchment);
+        lockedSubText = CreateTMP("LockSubTxt", lockedBadgeGo.transform, "Pindai kartu dengan kamera AR untuk membukanya.", 18f, FontStyles.Normal, BodyParchment);
         RectTransform lsRt = lockedSubText.GetComponent<RectTransform>();
         lsRt.anchorMin = new Vector2(0f, 0.10f);
         lsRt.anchorMax = new Vector2(1f, 0.52f);
@@ -1961,7 +2009,7 @@ public class WayangCardGallery : MonoBehaviour
         HorizontalLayoutGroup hlg = stripContent.AddComponent<HorizontalLayoutGroup>();
         hlg.spacing = 4f;
         hlg.padding = new RectOffset(4, 4, 0, 0);
-        hlg.childControlWidth = false;
+        hlg.childControlWidth = true;
         hlg.childControlHeight = false;
         hlg.childForceExpandWidth = false;
         hlg.childForceExpandHeight = false;
@@ -2094,36 +2142,69 @@ public class WayangCardGallery : MonoBehaviour
         }
 
         bool compactStage = !isLandscape || isMobileLandscape;
-        float barH = !isLandscape ? 60f : 64f;
-        float sidePad = !isLandscape ? 14f : (isMobileLandscape ? 18f : 28f);
-        float topPad = !isLandscape ? 14f : (isMobileLandscape ? 16f : 24f);
-        float bottomPad = !isLandscape ? 16f : (isMobileLandscape ? 16f : 24f);
-        float btnH = !isLandscape ? 60f : (isMobileLandscape ? 60f : 56f);
+        float barH = !isLandscape ? 68f : (isMobileLandscape ? 72f : 64f);
+        float sidePad = !isLandscape ? 14f : (isMobileLandscape ? 16f : 28f);
+        float topPad = !isLandscape ? 12f : (isMobileLandscape ? 12f : 24f);
+        float bottomPad = !isLandscape ? 14f : (isMobileLandscape ? 14f : 24f);
+        float btnH = !isLandscape ? 64f : (isMobileLandscape ? 68f : 56f);
+
+        Canvas.ForceUpdateCanvases();
+        float stageW = stageAreaRt != null && stageAreaRt.rect.width > 50f
+            ? stageAreaRt.rect.width
+            : (!isLandscape ? 500f : (isMobileLandscape ? 524f : 1113f));
+        float maxCombinedHeaderW = Mathf.Max(240f, stageW - sidePad * 2f - 12f);
+        float desiredTitleW = !isLandscape ? 204f : (isMobileLandscape ? 228f : 320f);
+        float desiredClusterW = !isLandscape ? 252f : (isMobileLandscape ? 264f : 284f);
+        if (desiredTitleW + desiredClusterW > maxCombinedHeaderW)
+        {
+            float ratio = maxCombinedHeaderW / (desiredTitleW + desiredClusterW);
+            desiredTitleW = Mathf.Floor(desiredTitleW * ratio);
+            desiredClusterW = Mathf.Floor(desiredClusterW * ratio);
+        }
 
         if (titlePillRt != null)
         {
             titlePillRt.anchoredPosition = new Vector2(sidePad, -topPad);
-            titlePillRt.sizeDelta = new Vector2(!isLandscape ? 220f : (isMobileLandscape ? 248f : 320f), barH);
+            titlePillRt.sizeDelta = new Vector2(desiredTitleW, barH);
         }
         if (headerTitleText != null)
         {
             headerTitleText.fontSizeMax = !isLandscape ? 22f : (isMobileLandscape ? 23f : 28f);
         }
 
+        float langW = !isLandscape ? 70f : (isMobileLandscape ? 74f : 78f);
+        float closeW = !isLandscape ? 58f : (isMobileLandscape ? 64f : 68f);
+        float clusterBtnH = !isLandscape ? 56f : (isMobileLandscape ? 60f : 48f);
+        float clusterPad = !isLandscape ? 6f : 6f;
+        float clusterGap = !isLandscape ? 10f : 10f;
         if (topRightClusterRt != null)
         {
             topRightClusterRt.anchoredPosition = new Vector2(-sidePad, -topPad);
-            topRightClusterRt.sizeDelta = new Vector2(!isLandscape ? 236f : (isMobileLandscape ? 252f : 284f), barH);
+            topRightClusterRt.sizeDelta = new Vector2(desiredClusterW, barH);
         }
-        if (counterText != null) counterText.fontSizeMax = compactStage ? 21f : 24f;
-        if (langBtnRt != null) langBtnRt.sizeDelta = new Vector2(!isLandscape ? 66f : (compactStage ? 72f : 78f), 46f);
+        if (counterText != null)
+        {
+            counterText.fontSizeMax = compactStage ? 21f : 24f;
+            RectTransform ctRt = counterText.GetComponent<RectTransform>();
+            ctRt.offsetMin = new Vector2(8f, 2f);
+            ctRt.offsetMax = new Vector2(-(clusterPad + closeW + clusterGap + langW + 6f), -2f);
+        }
+        if (langBtnRt != null)
+        {
+            langBtnRt.anchoredPosition = new Vector2(-(clusterPad + closeW + clusterGap), 0f);
+            langBtnRt.sizeDelta = new Vector2(langW, clusterBtnH);
+        }
         if (langBtnText != null) langBtnText.fontSizeMax = compactStage ? 20f : 22f;
-        if (closeBtnRt != null) closeBtnRt.sizeDelta = new Vector2(!isLandscape ? 54f : (compactStage ? 62f : 68f), 48f);
+        if (closeBtnRt != null)
+        {
+            closeBtnRt.anchoredPosition = new Vector2(-clusterPad, 0f);
+            closeBtnRt.sizeDelta = new Vector2(closeW, clusterBtnH);
+        }
 
-        float modeW = !isLandscape ? 176f : (isMobileLandscape ? 196f : 214f);
-        float soundW = !isLandscape ? 144f : (isMobileLandscape ? 156f : 166f);
-        float resetW = !isLandscape ? 132f : (isMobileLandscape ? 144f : 156f);
-        float actionGap = !isLandscape ? 10f : 12f;
+        float modeW = !isLandscape ? 166f : (isMobileLandscape ? 176f : 214f);
+        float soundW = !isLandscape ? 136f : (isMobileLandscape ? 142f : 166f);
+        float resetW = !isLandscape ? 128f : (isMobileLandscape ? 132f : 156f);
+        float actionGap = 10f;
 
         if (modeBtnRt != null)
         {
@@ -2148,25 +2229,28 @@ public class WayangCardGallery : MonoBehaviour
 
         if (dragHintRt != null)
         {
-            dragHintRt.anchoredPosition = new Vector2(0f, bottomPad + btnH + 16f);
+            dragHintRt.anchoredPosition = new Vector2(0f, bottomPad + btnH + 14f);
             dragHintRt.sizeDelta = new Vector2(!isLandscape ? 430f : (isMobileLandscape ? 420f : 456f), compactStage ? 44f : 42f);
         }
-        if (dragHintText != null) dragHintText.fontSizeMax = compactStage ? 18.5f : 19f;
+        if (dragHintText != null) dragHintText.fontSizeMax = compactStage ? 19f : 19f;
         if (loadingBadgeRt != null) loadingBadgeRt.sizeDelta = new Vector2(compactStage ? 320f : 340f, 68f);
         if (errorBadgeRt != null) errorBadgeRt.sizeDelta = new Vector2(compactStage ? 430f : 460f, 224f);
+        if (lockedBadgeRt != null) lockedBadgeRt.sizeDelta = new Vector2(!isLandscape ? 360f : (isMobileLandscape ? 370f : 380f), compactStage ? 108f : 110f);
 
         // Drawer responsive rhythm so mobile portrait tabs + biography copy stay roomy & crisp
         float drawerSidePad = !isLandscape ? 22f : (isMobileLandscape ? 24f : 32f);
         if (charBarRt != null)
         {
             charBarRt.anchoredPosition = new Vector2(0f, compactStage ? -8f : -10f);
-            charBarRt.sizeDelta = new Vector2(0f, compactStage ? 66f : 66f);
+            charBarRt.sizeDelta = new Vector2(0f, compactStage ? 70f : 66f);
         }
-        if (prevTabBtnRt != null) prevTabBtnRt.sizeDelta = new Vector2(compactStage ? 48f : 44f, 62f);
-        if (nextTabBtnRt != null) nextTabBtnRt.sizeDelta = new Vector2(compactStage ? 48f : 44f, 62f);
+        float arrowW = !isLandscape ? 64f : (isMobileLandscape ? 68f : 44f);
+        float arrowH = !isLandscape ? 64f : (isMobileLandscape ? 68f : 62f);
+        if (prevTabBtnRt != null) prevTabBtnRt.sizeDelta = new Vector2(arrowW, arrowH);
+        if (nextTabBtnRt != null) nextTabBtnRt.sizeDelta = new Vector2(arrowW, arrowH);
         if (stripRt != null)
         {
-            float arrowClear = compactStage ? 54f : 50f;
+            float arrowClear = compactStage ? arrowW + 6f : 50f;
             stripRt.offsetMin = new Vector2(arrowClear, 0f);
             stripRt.offsetMax = new Vector2(-arrowClear, 0f);
         }

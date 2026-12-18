@@ -57,6 +57,7 @@ public class RemoteModelLoader : MonoBehaviour
     private GltfImport activeGltfImport;
     private bool isDownloading = false;
     private bool hasLoaded = false;
+    private bool isUsingFallbackPrefab = false;
     private GameObject activeLoadingIndicator;
     private readonly List<Texture2D> ownedRuntimeTextures = new List<Texture2D>();
     private readonly List<Material> ownedRuntimeMaterials = new List<Material>();
@@ -64,6 +65,10 @@ public class RemoteModelLoader : MonoBehaviour
     private ObserverBehaviour observerBehaviour;
 #endif
     private ZapparImageTrackingTarget zapparTarget;
+#if UNITY_WEBGL && !UNITY_EDITOR
+    private const int WebGlMaxLoadedModels = 3;
+    private static readonly List<RemoteModelLoader> s_WebGlLruLoaders = new List<RemoteModelLoader>();
+#endif
 
     private static readonly ImportSettings s_ImportSettings = new ImportSettings
     {
@@ -146,7 +151,44 @@ public class RemoteModelLoader : MonoBehaviour
             activeGltfImport.Dispose();
             activeGltfImport = null;
         }
+        isUsingFallbackPrefab = false;
+#if UNITY_WEBGL && !UNITY_EDITOR
+        s_WebGlLruLoaders.Remove(this);
+#endif
     }
+
+#if UNITY_WEBGL && !UNITY_EDITOR
+    private void TouchAndEvictWebGlLruCache()
+    {
+        s_WebGlLruLoaders.Remove(this);
+        s_WebGlLruLoaders.Add(this);
+
+        for (int i = 0; i < s_WebGlLruLoaders.Count && s_WebGlLruLoaders.Count > WebGlMaxLoadedModels; )
+        {
+            var candidate = s_WebGlLruLoaders[i];
+            if (candidate == null)
+            {
+                s_WebGlLruLoaders.RemoveAt(i);
+                continue;
+            }
+            if (candidate == this)
+            {
+                i++;
+                continue;
+            }
+            var mindar = candidate.GetComponent<MindARImageTarget>();
+            if (mindar != null && mindar.IsTracked)
+            {
+                i++;
+                continue;
+            }
+            s_WebGlLruLoaders.RemoveAt(i);
+            candidate.CleanupOwnedModelResources();
+            candidate.hasLoaded = false;
+            Debug.Log($"[RemoteModelLoader] Evicted cached WebGL model '{candidate.characterName}' to free memory.");
+        }
+    }
+#endif
 
     void Start()
     {
@@ -173,6 +215,11 @@ public class RemoteModelLoader : MonoBehaviour
 #endif
         var zVis = GetComponent<ZapparTargetVisibilityHandler>();
         if (zVis != null && zVis.IsVisible)
+        {
+            isVisibleNow = true;
+        }
+        var mindar = GetComponent<MindARImageTarget>();
+        if (mindar != null && mindar.IsTracked)
         {
             isVisibleNow = true;
         }
@@ -228,6 +275,9 @@ public class RemoteModelLoader : MonoBehaviour
     {
         if (hasLoaded && instantiatedModel != null)
         {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            TouchAndEvictWebGlLruCache();
+#endif
             return instantiatedModel;
         }
 
@@ -259,7 +309,7 @@ public class RemoteModelLoader : MonoBehaviour
 
             // If StartupAssetDownloader is actively downloading this file, wait for it to complete
             string tempDownloadingPath = cachedFilePath + ".tmp";
-            if (File.Exists(tempDownloadingPath))
+            if (useCache && File.Exists(tempDownloadingPath))
             {
                 Debug.Log($"[RemoteModelLoader] '{characterName}' is currently being downloaded by StartupAssetDownloader, waiting...");
                 int waitCount = 0;
@@ -322,14 +372,22 @@ public class RemoteModelLoader : MonoBehaviour
                                     activeGltfImport = gltfImport;
                                     GameObject root = new GameObject($"{characterName} 3D");
                                     root.transform.SetParent(mountPoint, false);
-                                    var instantiator = new GameObjectInstantiator(gltfImport, root.transform, settings: s_InstantiationSettings);
-                                    await gltfImport.InstantiateMainSceneAsync(instantiator);
+                                    instantiatedModel = root;
+                                    try
+                                    {
+                                        var instantiator = new GameObjectInstantiator(gltfImport, root.transform, settings: s_InstantiationSettings);
+                                        await gltfImport.InstantiateMainSceneAsync(instantiator);
+                                    }
+                                    catch
+                                    {
+                                        CleanupOwnedModelResources();
+                                        throw;
+                                    }
                                     if (this == null)
                                     {
                                         CleanupOwnedModelResources();
                                         return null;
                                     }
-                                    instantiatedModel = root;
 
                                     FinalizeModelSetup();
                                     return instantiatedModel;
@@ -344,6 +402,7 @@ public class RemoteModelLoader : MonoBehaviour
             if (localFallbackPrefab != null)
             {
                 Debug.LogWarning($"[RemoteModelLoader] Using local fallback prefab for '{characterName}'");
+                isUsingFallbackPrefab = true;
                 instantiatedModel = Instantiate(localFallbackPrefab, mountPoint);
                 instantiatedModel.name = $"{characterName} 3D";
                 FinalizeModelSetup();
@@ -379,14 +438,22 @@ public class RemoteModelLoader : MonoBehaviour
             activeGltfImport = gltfImport;
             GameObject root = new GameObject($"{characterName} 3D");
             root.transform.SetParent(mountPoint, false);
-            var instantiator = new GameObjectInstantiator(gltfImport, root.transform, settings: s_InstantiationSettings);
-            await gltfImport.InstantiateMainSceneAsync(instantiator);
+            instantiatedModel = root;
+            try
+            {
+                var instantiator = new GameObjectInstantiator(gltfImport, root.transform, settings: s_InstantiationSettings);
+                await gltfImport.InstantiateMainSceneAsync(instantiator);
+            }
+            catch
+            {
+                CleanupOwnedModelResources();
+                throw;
+            }
             if (this == null)
             {
                 CleanupOwnedModelResources();
                 return false;
             }
-            instantiatedModel = root;
             return true;
         }
         gltfImport.Dispose();
@@ -414,6 +481,11 @@ public class RemoteModelLoader : MonoBehaviour
             var op = req.SendWebRequest();
             while (!op.isDone)
             {
+                if (this == null)
+                {
+                    req.Abort();
+                    return false;
+                }
                 await Task.Yield();
             }
 
@@ -446,9 +518,15 @@ public class RemoteModelLoader : MonoBehaviour
     {
         using (UnityWebRequest req = UnityWebRequest.Get(url))
         {
+            req.timeout = 180;
             var op = req.SendWebRequest();
             while (!op.isDone)
             {
+                if (this == null)
+                {
+                    req.Abort();
+                    return null;
+                }
                 await Task.Yield();
             }
 
@@ -548,6 +626,9 @@ public class RemoteModelLoader : MonoBehaviour
         OptimizeLoadedModelRenderers(renderers);
 
         hasLoaded = true;
+#if UNITY_WEBGL && !UNITY_EDITOR
+        TouchAndEvictWebGlLruCache();
+#endif
         if (playSoundOnLoad && ARAudioManager.Instance != null && IsTargetCurrentlyVisibleForAudio())
         {
             if (customLoadSound != null)
@@ -565,6 +646,9 @@ public class RemoteModelLoader : MonoBehaviour
 
     private bool IsTargetCurrentlyVisibleForAudio()
     {
+        var mindar = GetComponent<MindARImageTarget>();
+        if (mindar != null) return mindar.IsTracked;
+
         var zvh = GetComponent<ZapparTargetVisibilityHandler>();
         if (zvh != null) return zvh.IsVisible;
 
@@ -782,6 +866,8 @@ public class RemoteModelLoader : MonoBehaviour
             r.lightProbeUsage = LightProbeUsage.Off;
             r.reflectionProbeUsage = ReflectionProbeUsage.Simple;
 
+            if (isUsingFallbackPrefab) continue;
+
             Material[] mats = r.sharedMaterials;
             for (int mIdx = 0; mIdx < mats.Length; mIdx++)
             {
@@ -817,11 +903,14 @@ public class RemoteModelLoader : MonoBehaviour
             }
         }
 
-        foreach (var kvp in downscaledTextures)
+        if (!isUsingFallbackPrefab)
         {
-            if (kvp.Key != null && kvp.Key != kvp.Value)
+            foreach (var kvp in downscaledTextures)
             {
-                Destroy(kvp.Key);
+                if (kvp.Key != null && kvp.Key != kvp.Value)
+                {
+                    Destroy(kvp.Key);
+                }
             }
         }
     }

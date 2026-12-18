@@ -5,7 +5,9 @@ using TMPro;
 #if !UNITY_WEBGL
 using Vuforia;
 #endif
+#if ZAPPAR_ENABLED
 using Zappar;
+#endif
 using UnityMeshSimplifier;
 
 /// <summary>
@@ -32,7 +34,6 @@ public static class CardSceneOptimizer
 
     private static void AttachSceneMeshCleanup()
     {
-        if (s_GeneratedMeshes.Count == 0) return;
         var cleanupGo = new GameObject("CardSceneOptimizer_MeshCleanup");
         cleanupGo.hideFlags = HideFlags.HideInHierarchy;
         cleanupGo.AddComponent<SceneMeshCleanup>();
@@ -63,6 +64,16 @@ public static class CardSceneOptimizer
         }
 #endif
 
+        var mindarTargets = Object.FindObjectsByType<MindARImageTarget>(FindObjectsInactive.Include);
+        for (int i = 0; i < mindarTargets.Length; i++)
+        {
+            if (mindarTargets[i] != null && !targetTransforms.Contains(mindarTargets[i].transform))
+            {
+                targetTransforms.Add(mindarTargets[i].transform);
+            }
+        }
+
+#if ZAPPAR_ENABLED
         var zapparTargets = Object.FindObjectsByType<ZapparImageTrackingTarget>(FindObjectsInactive.Include);
         for (int i = 0; i < zapparTargets.Length; i++)
         {
@@ -71,13 +82,11 @@ public static class CardSceneOptimizer
                 targetTransforms.Add(zapparTargets[i].transform);
             }
         }
+#endif
 
         if (targetTransforms.Count == 0) return;
 
-        Mesh sharedTombolMesh = null;
-        Material[] sharedTombolMats = null;
-        Mesh sharedNamePlateMesh = null;
-        Material[] sharedNamePlateMats = null;
+        var combinedCache = new Dictionary<string, CombinedCacheEntry>();
         var simplifiedSharedMeshes = new Dictionary<Mesh, Mesh>();
 
         for (int i = 0; i < targetTransforms.Count; i++)
@@ -130,22 +139,62 @@ public static class CardSceneOptimizer
 
                 if (lowerName.Contains("tombol"))
                 {
-                    CombineAndSimplifyHierarchy(child, 0.14f, ref sharedTombolMesh, ref sharedTombolMats);
+                    CombineAndSimplifyHierarchy(child, 0.14f, combinedCache);
                 }
                 else if (lowerName.Contains("nameplate"))
                 {
-                    CombineAndSimplifyHierarchy(child, 0.22f, ref sharedNamePlateMesh, ref sharedNamePlateMats);
+                    CombineAndSimplifyHierarchy(child, 0.22f, combinedCache);
                 }
             }
         }
     }
 
-    private static void CombineAndSimplifyHierarchy(Transform root, float quality, ref Mesh cachedMesh, ref Material[] cachedMats)
+    private struct CombinedCacheEntry
+    {
+        public Mesh Mesh;
+        public Material[] Materials;
+    }
+
+    private static string BuildHierarchySignature(Transform root, List<MeshFilter> validFilters, float quality)
+    {
+        var sb = new System.Text.StringBuilder(128);
+        sb.Append(quality.ToString("F2", System.Globalization.CultureInfo.InvariantCulture));
+        sb.Append('|').Append(validFilters.Count);
+        Matrix4x4 rootWorldToLocal = root.worldToLocalMatrix;
+
+        for (int i = 0; i < validFilters.Count; i++)
+        {
+            var mf = validFilters[i];
+            var mr = mf.GetComponent<MeshRenderer>();
+            sb.Append(';').Append(mf.sharedMesh.GetEntityId().ToString());
+
+            if (mr != null && mr.sharedMaterials != null)
+            {
+                Material[] mats = mr.sharedMaterials;
+                sb.Append(':').Append(mats.Length);
+                for (int m = 0; m < mats.Length; m++)
+                {
+                    sb.Append(',').Append(mats[m] != null ? mats[m].GetEntityId().ToString() : "0");
+                }
+            }
+
+            Matrix4x4 rel = rootWorldToLocal * mf.transform.localToWorldMatrix;
+            Vector3 pos = rel.GetColumn(3);
+            sb.Append('@')
+              .Append(pos.x.ToString("F3", System.Globalization.CultureInfo.InvariantCulture)).Append(',')
+              .Append(pos.y.ToString("F3", System.Globalization.CultureInfo.InvariantCulture)).Append(',')
+              .Append(pos.z.ToString("F3", System.Globalization.CultureInfo.InvariantCulture));
+        }
+
+        return sb.ToString();
+    }
+
+    private static void CombineAndSimplifyHierarchy(Transform root, float quality, Dictionary<string, CombinedCacheEntry> cache)
     {
         if (root == null) return;
 
-        // Collect child mesh renderers/filters excluding TMP text objects
-        var childFilters = root.GetComponentsInChildren<MeshFilter>(true);
+        // Collect active child mesh renderers/filters excluding TMP text objects
+        var childFilters = root.GetComponentsInChildren<MeshFilter>(false);
         if (childFilters == null || childFilters.Length <= 1) return;
 
         var validFilters = new List<MeshFilter>(childFilters.Length);
@@ -163,15 +212,20 @@ public static class CardSceneOptimizer
 
         if (validFilters.Count <= 1 || !allReadable) return;
 
-        if (cachedMesh == null)
+        string signature = BuildHierarchySignature(root, validFilters, quality);
+        if (!cache.TryGetValue(signature, out CombinedCacheEntry entry))
         {
-            BuildCombinedSimplifiedMesh(root, validFilters, quality, out cachedMesh, out cachedMats);
-            if (cachedMesh != null)
+            BuildCombinedSimplifiedMesh(root, validFilters, quality, out Mesh builtMesh, out Material[] builtMats);
+            if (builtMesh != null)
             {
-                s_GeneratedMeshes.Add(cachedMesh);
+                s_GeneratedMeshes.Add(builtMesh);
             }
+            entry = new CombinedCacheEntry { Mesh = builtMesh, Materials = builtMats };
+            cache[signature] = entry;
         }
 
+        Mesh cachedMesh = entry.Mesh;
+        Material[] cachedMats = entry.Materials;
         if (cachedMesh == null || cachedMats == null || cachedMats.Length == 0) return;
 
         // Remove old sub-mesh visuals while leaving Colliders, Transforms, and TMP_Text intact

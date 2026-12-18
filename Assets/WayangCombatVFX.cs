@@ -11,11 +11,20 @@ using UnityEngine.Rendering;
 public class WayangCombatVFX : MonoBehaviour
 {
     private static WayangCombatVFX instance;
+    private static bool isQuitting = false;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetStaticState()
+    {
+        isQuitting = false;
+        instance = null;
+    }
 
     public static WayangCombatVFX Instance
     {
         get
         {
+            if (isQuitting) return null;
             if (instance == null)
             {
                 instance = Object.FindAnyObjectByType<WayangCombatVFX>();
@@ -28,6 +37,11 @@ public class WayangCombatVFX : MonoBehaviour
             }
             return instance;
         }
+    }
+
+    private void OnApplicationQuit()
+    {
+        isQuitting = true;
     }
 
     private const int SparksPerBurst = 10;
@@ -69,7 +83,6 @@ public class WayangCombatVFX : MonoBehaviour
         public float worldScale;
         public bool isHeavy;
         public Vector3 basePosition;
-        public Vector3 hitDirection;
     }
 
     private UnityEngine.Pool.ObjectPool<ImpactBurstInstance> pool;
@@ -145,8 +158,11 @@ public class WayangCombatVFX : MonoBehaviour
         burst.worldScale = Mathf.Max(0.05f, worldScale);
         burst.isHeavy = isHeavy;
         burst.basePosition = worldPos;
-        burst.hitDirection = hitDirection.sqrMagnitude > 0.001f ? hitDirection.normalized : Vector3.right;
         burst.rootTf.position = worldPos;
+
+        Transform cam = FaceCamera.MainCameraTransform;
+        if (cam == null && Camera.main != null) cam = Camera.main.transform;
+        burst.rootTf.rotation = cam != null ? cam.rotation : Quaternion.identity;
 
         int activeSparkCount = isHeavy ? SparksPerBurst : 7;
         for (int i = 0; i < burst.sparks.Length; i++)
@@ -308,7 +324,14 @@ public class WayangCombatVFX : MonoBehaviour
         mf.sharedMesh = sharedQuadMesh;
 
         var mr = go.AddComponent<MeshRenderer>();
-        mr.sharedMaterial = mat;
+        if (mat != null)
+        {
+            mr.sharedMaterial = mat;
+        }
+        else
+        {
+            mr.enabled = false;
+        }
         mr.shadowCastingMode = ShadowCastingMode.Off;
         mr.receiveShadows = false;
         mr.lightProbeUsage = LightProbeUsage.Off;
@@ -360,6 +383,10 @@ public class WayangCombatVFX : MonoBehaviour
             {
                 shader = Shader.Find("Universal Render Pipeline/Unlit");
                 useBaseColorProp = true;
+            }
+            if (shader == null)
+            {
+                return null;
             }
 
             mat = new Material(shader);

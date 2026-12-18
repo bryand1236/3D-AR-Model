@@ -120,8 +120,18 @@ public class WayangPuppetAnimator : MonoBehaviour
     private float hitRecoilTilt = 0f;
 
     private bool isInitialized = false;
-    private Renderer cachedRenderer;
-    private bool hasCachedRenderer = false;
+    private Renderer[] cachedRenderers;
+    private bool hasCachedRenderers = false;
+
+    private void EnsureCachedRenderers()
+    {
+        if (hasCachedRenderers) return;
+        cachedRenderers = GetComponentsInChildren<Renderer>(true);
+        if (cachedRenderers != null && cachedRenderers.Length > 0)
+        {
+            hasCachedRenderers = true;
+        }
+    }
 
     public void Initialize(string characterName = null)
     {
@@ -166,6 +176,10 @@ public class WayangPuppetAnimator : MonoBehaviour
             {
                 hasCoordinatedDuel = false;
             }
+            if (state != InteractionState.Celebrating)
+            {
+                approachOffset = Vector3.zero;
+            }
             if (state == InteractionState.NormalInertia)
             {
                 hitRecoilTimer = 0f;
@@ -195,6 +209,10 @@ public class WayangPuppetAnimator : MonoBehaviour
     /// </summary>
     public void SetDuelState(bool isAttacker, float exchangeTime, float exchangeDuration, int exchangeIndex, float reachMultiplier, Transform opponent)
     {
+        if (!hasCoordinatedDuel || isDuelAttacker != isAttacker || coordinatedExchangeIndex != exchangeIndex)
+        {
+            hasPrevCycleTime = false;
+        }
         hasCoordinatedDuel = true;
         isDuelAttacker = isAttacker;
         coordinatedExchangeTime = exchangeTime;
@@ -248,14 +266,33 @@ public class WayangPuppetAnimator : MonoBehaviour
     /// </summary>
     public Vector3 GetChestWorldPosition()
     {
-        if (!hasCachedRenderer)
+        EnsureCachedRenderers();
+        bool hasBounds = false;
+        Bounds combined = default;
+        if (cachedRenderers != null)
         {
-            cachedRenderer = GetComponentInChildren<Renderer>(true);
-            hasCachedRenderer = true;
+            for (int i = 0; i < cachedRenderers.Length; i++)
+            {
+                Renderer r = cachedRenderers[i];
+                if (r == null || !r.enabled || !r.gameObject.activeInHierarchy) continue;
+                if (!hasBounds)
+                {
+                    combined = r.bounds;
+                    hasBounds = true;
+                }
+                else
+                {
+                    combined.Encapsulate(r.bounds);
+                }
+            }
         }
-        if (cachedRenderer != null)
+        if (hasBounds)
         {
-            return cachedRenderer.bounds.center;
+            return combined.center;
+        }
+        if (torso != null)
+        {
+            return torso.position;
         }
         float scaleY = Mathf.Max(0.05f, Mathf.Abs(transform.lossyScale.y));
         return transform.position + transform.up * scaleY;
@@ -318,12 +355,14 @@ public class WayangPuppetAnimator : MonoBehaviour
 
     private bool IsModelVisible()
     {
-        if (!hasCachedRenderer)
+        EnsureCachedRenderers();
+        if (cachedRenderers == null || cachedRenderers.Length == 0) return true;
+        for (int i = 0; i < cachedRenderers.Length; i++)
         {
-            cachedRenderer = GetComponentInChildren<Renderer>(true);
-            hasCachedRenderer = true;
+            Renderer r = cachedRenderers[i];
+            if (r != null && r.enabled && r.gameObject.activeInHierarchy) return true;
         }
-        return cachedRenderer == null || cachedRenderer.enabled;
+        return false;
     }
 
     void OnEnable()

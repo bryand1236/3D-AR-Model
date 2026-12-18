@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.EventSystems;
 using TMPro;
 #if ENABLE_INPUT_SYSTEM
 using UnityEngine.InputSystem;
@@ -77,22 +78,36 @@ public class LanguageSwitcher : MonoBehaviour
     public bool isLanguage2 => currentLanguageIndex == 2; // Aksara Jawa active
 
     private Camera cachedCamera;
-    private Renderer cachedRenderer;
-    private bool hasCachedRenderer = false;
+    private Renderer[] cachedRenderers;
+    private bool hasCachedRenderers = false;
     private static readonly RaycastHit[] s_RaycastHits = new RaycastHit[16];
 
     private bool IsVisible()
     {
-        if (!hasCachedRenderer)
+        if (!hasCachedRenderers)
         {
-            cachedRenderer = GetComponent<Renderer>();
-            if (cachedRenderer == null)
+            cachedRenderers = GetComponentsInChildren<Renderer>(true);
+            if (cachedRenderers != null && cachedRenderers.Length > 0)
             {
-                cachedRenderer = GetComponentInChildren<Renderer>(true);
+                hasCachedRenderers = true;
             }
-            hasCachedRenderer = true;
         }
-        return cachedRenderer == null || cachedRenderer.enabled;
+        if (cachedRenderers == null || cachedRenderers.Length == 0) return true;
+
+        bool anyAlive = false;
+        for (int i = 0; i < cachedRenderers.Length; i++)
+        {
+            Renderer r = cachedRenderers[i];
+            if (r == null) continue;
+            anyAlive = true;
+            if (r.enabled && r.gameObject.activeInHierarchy) return true;
+        }
+        if (!anyAlive)
+        {
+            hasCachedRenderers = false;
+            return true;
+        }
+        return false;
     }
     private TMP_FontAsset originalTitleFont;
     private TMP_FontAsset originalDescFont;
@@ -102,14 +117,8 @@ public class LanguageSwitcher : MonoBehaviour
     {
         if (titleTextMesh != null) originalTitleFont = titleTextMesh.font;
         if (descriptionTextMesh != null) originalDescFont = descriptionTextMesh.font;
-        if (buttonTextMesh != null) originalButtonFont = buttonTextMesh.font;
-    }
-
-    void Start()
-    {
-        if (originalTitleFont == null && titleTextMesh != null) originalTitleFont = titleTextMesh.font;
-        if (originalDescFont == null && descriptionTextMesh != null) originalDescFont = descriptionTextMesh.font;
-        if (originalButtonFont == null && buttonTextMesh != null) originalButtonFont = buttonTextMesh.font;
+        TextMeshPro activeBtn = buttonTextMesh != null ? buttonTextMesh : buttonText;
+        if (activeBtn != null) originalButtonFont = activeBtn.font;
 
         if (language1Font == null)
         {
@@ -125,7 +134,10 @@ public class LanguageSwitcher : MonoBehaviour
         {
             language1Title = titleTextMesh.text;
         }
+    }
 
+    void Start()
+    {
         // Also wire UI Button click if present
         var btn = GetComponent<UnityEngine.UI.Button>();
         if (btn != null)
@@ -207,9 +219,34 @@ public class LanguageSwitcher : MonoBehaviour
 #endif
     }
 
+    private static bool IsPointerOverUI()
+    {
+        if (EventSystem.current == null) return false;
+#if ENABLE_INPUT_SYSTEM
+        if (Touchscreen.current != null && Touchscreen.current.primaryTouch.press.isPressed)
+        {
+            int touchId = Touchscreen.current.primaryTouch.touchId.ReadValue();
+            if (EventSystem.current.IsPointerOverGameObject(touchId)) return true;
+        }
+        if (Pointer.current != null && EventSystem.current.IsPointerOverGameObject(Pointer.current.deviceId))
+        {
+            return true;
+        }
+        return EventSystem.current.IsPointerOverGameObject();
+#elif ENABLE_LEGACY_INPUT_MANAGER
+        if (Input.touchCount > 0)
+        {
+            return EventSystem.current.IsPointerOverGameObject(Input.GetTouch(0).fingerId);
+        }
+        return EventSystem.current.IsPointerOverGameObject(-1);
+#else
+        return EventSystem.current.IsPointerOverGameObject();
+#endif
+    }
+
     private void CheckRaycastHit(Vector2 screenPoint)
     {
-        if (!IsVisible()) return;
+        if (!IsVisible() || IsPointerOverUI()) return;
 
         UpdateCamera();
         if (cachedCamera == null) return;
@@ -239,11 +276,6 @@ public class LanguageSwitcher : MonoBehaviour
                 break;
             }
         }
-    }
-
-    private void OnMouseDown()
-    {
-        ToggleLanguage();
     }
 
     public void ToggleLanguage()

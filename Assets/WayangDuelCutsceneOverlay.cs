@@ -12,6 +12,7 @@ using UnityEngine.UI;
 public class WayangDuelCutsceneOverlay : MonoBehaviour
 {
     private static WayangDuelCutsceneOverlay instance;
+    public static bool HasInstance => instance != null;
 
     public static WayangDuelCutsceneOverlay Instance
     {
@@ -293,6 +294,10 @@ public class WayangDuelCutsceneOverlay : MonoBehaviour
         {
             duelHpRt.anchoredPosition = new Vector2(0f, landscape ? -136f : -180f);
             duelHpRt.sizeDelta = landscape ? new Vector2(860f, 104f) : new Vector2(510f, 96f);
+        }
+        if (resultBannerRt != null)
+        {
+            resultBannerRt.sizeDelta = landscape ? new Vector2(720f, 154f) : new Vector2(500f, 136f);
         }
         if (actionBarRt != null)
         {

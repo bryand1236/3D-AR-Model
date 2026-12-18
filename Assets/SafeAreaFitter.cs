@@ -56,6 +56,8 @@ public class SafeAreaFitter : MonoBehaviour
         if (rectTransform == null || Screen.width <= 0 || Screen.height <= 0) return;
 
         Rect safeArea = Screen.safeArea;
+        if (safeArea.width <= 0f || safeArea.height <= 0f) return;
+
         lastSafeArea = safeArea;
         lastScreenSize = new Vector2Int(Screen.width, Screen.height);
 

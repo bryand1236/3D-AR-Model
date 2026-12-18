@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.EventSystems;
 #if ENABLE_INPUT_SYSTEM
 using UnityEngine.InputSystem;
 #endif
@@ -20,7 +21,10 @@ public class Tap3DButton : MonoBehaviour
             {
                 cachedRenderer = GetComponentInChildren<Renderer>(true);
             }
-            hasCachedRenderer = true;
+            if (cachedRenderer != null)
+            {
+                hasCachedRenderer = true;
+            }
         }
         return cachedRenderer == null || cachedRenderer.enabled;
     }
@@ -122,12 +126,37 @@ public class Tap3DButton : MonoBehaviour
         pressCoroutine = null;
     }
 
+    private static bool IsPointerOverUI()
+    {
+        if (EventSystem.current == null) return false;
+#if ENABLE_INPUT_SYSTEM
+        if (Touchscreen.current != null && Touchscreen.current.primaryTouch.press.isPressed)
+        {
+            int touchId = Touchscreen.current.primaryTouch.touchId.ReadValue();
+            if (EventSystem.current.IsPointerOverGameObject(touchId)) return true;
+        }
+        if (Pointer.current != null && EventSystem.current.IsPointerOverGameObject(Pointer.current.deviceId))
+        {
+            return true;
+        }
+        return EventSystem.current.IsPointerOverGameObject();
+#elif ENABLE_LEGACY_INPUT_MANAGER
+        if (Input.touchCount > 0)
+        {
+            return EventSystem.current.IsPointerOverGameObject(Input.GetTouch(0).fingerId);
+        }
+        return EventSystem.current.IsPointerOverGameObject(-1);
+#else
+        return EventSystem.current.IsPointerOverGameObject();
+#endif
+    }
+
     void Update()
     {
-        if (StartupAssetDownloader.IsModalActive || ARGuidanceHUD.IsScreenshotPreviewActive || !IsVisible()) return;
+        if (StartupAssetDownloader.IsModalActive || ARGuidanceHUD.IsScreenshotPreviewActive || WayangCardGallery.IsOpen || !IsVisible()) return;
 
 #if ENABLE_INPUT_SYSTEM
-        if (Pointer.current != null && Pointer.current.press.wasPressedThisFrame)
+        if (Pointer.current != null && Pointer.current.press.wasPressedThisFrame && !IsPointerOverUI())
         {
             UpdateCamera();
             if (cachedCamera == null) return;
@@ -143,7 +172,7 @@ public class Tap3DButton : MonoBehaviour
             }
         }
 #elif ENABLE_LEGACY_INPUT_MANAGER
-        if (Input.GetMouseButtonDown(0))
+        if (Input.GetMouseButtonDown(0) && !IsPointerOverUI())
         {
             UpdateCamera();
             if (cachedCamera == null) return;

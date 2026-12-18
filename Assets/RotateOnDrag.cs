@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.EventSystems;
 #if ENABLE_INPUT_SYSTEM
 using UnityEngine.InputSystem;
 #endif
@@ -63,12 +64,37 @@ public class RotateOnDrag : MonoBehaviour
     private Camera targetCamera;
 
     private Vector3 initialScale;
+    private bool hasInitialScale = false;
     private float currentScaleMultiplier = 1.0f;
     private float previousPinchDistance = 0f;
     private bool isPinching = false;
+    private SmoothCardReveal smoothCardReveal;
 
     private Renderer cachedTargetRenderer;
     private bool hasCachedTargetRenderer = false;
+
+    public float CurrentScaleMultiplier => currentScaleMultiplier;
+    public Vector3 InitialScale
+    {
+        get
+        {
+            EnsureInitialScale();
+            return initialScale;
+        }
+    }
+
+    private void EnsureInitialScale()
+    {
+        if (hasInitialScale) return;
+        initialScale = transform.localScale;
+        if (initialScale.sqrMagnitude < 0.00001f)
+        {
+            if (smoothCardReveal == null) smoothCardReveal = GetComponent<SmoothCardReveal>();
+            initialScale = smoothCardReveal != null ? smoothCardReveal.BaseScale : Vector3.one;
+            if (initialScale.sqrMagnitude < 0.00001f) initialScale = Vector3.one;
+        }
+        hasInitialScale = true;
+    }
 
     private bool IsModelVisible()
     {
@@ -79,7 +105,10 @@ public class RotateOnDrag : MonoBehaviour
             {
                 cachedTargetRenderer = GetComponentInChildren<Renderer>(true);
             }
-            hasCachedTargetRenderer = true;
+            if (cachedTargetRenderer != null)
+            {
+                hasCachedTargetRenderer = true;
+            }
         }
         return cachedTargetRenderer == null || cachedTargetRenderer.enabled;
     }
@@ -91,11 +120,12 @@ public class RotateOnDrag : MonoBehaviour
 
     void Awake()
     {
-        initialScale = transform.localScale;
+        EnsureInitialScale();
         EnsureCollider();
-        if (GetComponent<SmoothCardReveal>() == null)
+        smoothCardReveal = GetComponent<SmoothCardReveal>();
+        if (smoothCardReveal == null)
         {
-            gameObject.AddComponent<SmoothCardReveal>();
+            smoothCardReveal = gameObject.AddComponent<SmoothCardReveal>();
         }
     }
 
@@ -184,7 +214,7 @@ public class RotateOnDrag : MonoBehaviour
         GetPointerState(out isPressed, out wasPressedThisFrame, out wasReleasedThisFrame, out pointerPos);
 
         // 1. Touch/Click Began
-        if (wasPressedThisFrame)
+        if (wasPressedThisFrame && !IsPointerOverUI())
         {
             if (requireTouchOnModel)
             {
@@ -230,10 +260,6 @@ public class RotateOnDrag : MonoBehaviour
             {
                 EndDrag();
             }
-        }
-        else if (wasReleasedThisFrame)
-        {
-            EndDrag();
         }
 
         // 3. Inertia & Smooth Auto-Rotation
@@ -348,8 +374,37 @@ public class RotateOnDrag : MonoBehaviour
 
     private void ApplyScaleDelta(float delta)
     {
+        EnsureInitialScale();
         currentScaleMultiplier = Mathf.Clamp(currentScaleMultiplier + delta, minScaleMultiplier, maxScaleMultiplier);
-        transform.localScale = initialScale * currentScaleMultiplier;
+        if (smoothCardReveal == null || !smoothCardReveal.IsRevealing)
+        {
+            transform.localScale = initialScale * currentScaleMultiplier;
+        }
+    }
+
+    private static bool IsPointerOverUI()
+    {
+        if (EventSystem.current == null) return false;
+#if ENABLE_INPUT_SYSTEM
+        if (Touchscreen.current != null && Touchscreen.current.primaryTouch.press.isPressed)
+        {
+            int touchId = Touchscreen.current.primaryTouch.touchId.ReadValue();
+            if (EventSystem.current.IsPointerOverGameObject(touchId)) return true;
+        }
+        if (Pointer.current != null && EventSystem.current.IsPointerOverGameObject(Pointer.current.deviceId))
+        {
+            return true;
+        }
+        return EventSystem.current.IsPointerOverGameObject();
+#elif ENABLE_LEGACY_INPUT_MANAGER
+        if (Input.touchCount > 0)
+        {
+            return EventSystem.current.IsPointerOverGameObject(Input.GetTouch(0).fingerId);
+        }
+        return EventSystem.current.IsPointerOverGameObject(-1);
+#else
+        return EventSystem.current.IsPointerOverGameObject();
+#endif
     }
 
     private void StartDrag(Vector2 pointerPos)

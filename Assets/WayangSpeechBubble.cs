@@ -64,17 +64,24 @@ public class WayangSpeechBubble : MonoBehaviour
             CachePuppetRenderers();
         }
 
-        float maxWorldY = float.MinValue;
+        Vector3 up = transform.up;
+        float maxAlongUp = float.MinValue;
         bool found = false;
         if (puppetRenderers != null)
         {
             for (int i = 0; i < puppetRenderers.Length; i++)
             {
                 Renderer r = puppetRenderers[i];
-                if (r == null || !r.enabled) continue;
-                if (r.bounds.max.y > maxWorldY)
+                if (r == null || !r.enabled || !r.gameObject.activeInHierarchy) continue;
+                Bounds b = r.bounds;
+                Vector3 delta = b.center - transform.position;
+                float topAlongUp = Vector3.Dot(delta, up)
+                    + Mathf.Abs(up.x) * b.extents.x
+                    + Mathf.Abs(up.y) * b.extents.y
+                    + Mathf.Abs(up.z) * b.extents.z;
+                if (topAlongUp > maxAlongUp)
                 {
-                    maxWorldY = r.bounds.max.y;
+                    maxAlongUp = topAlongUp;
                     found = true;
                 }
             }
@@ -82,8 +89,8 @@ public class WayangSpeechBubble : MonoBehaviour
 
         if (!found) return 2.35f;
 
-        Vector3 topWorld = new Vector3(transform.position.x, maxWorldY, transform.position.z);
-        float localTopY = transform.InverseTransformPoint(topWorld).y;
+        float scaleY = Mathf.Max(0.0001f, Mathf.Abs(transform.lossyScale.y));
+        float localTopY = maxAlongUp / scaleY;
         return Mathf.Clamp(localTopY + 0.36f, 1.8f, 3.2f);
     }
 
@@ -93,7 +100,8 @@ public class WayangSpeechBubble : MonoBehaviour
         canvasGo.transform.SetParent(transform, false);
         smoothedLocalY = ComputeHeadTopLocalY();
         canvasGo.transform.localPosition = new Vector3(0f, smoothedLocalY, 0f);
-        canvasGo.transform.localScale = Vector3.one * 0.0016f;
+        float parentScaleY = Mathf.Abs(transform.localScale.y);
+        canvasGo.transform.localScale = Vector3.one * (0.0016f / (parentScaleY > 0.001f ? parentScaleY : 1f));
 
         worldCanvas = canvasGo.AddComponent<Canvas>();
         worldCanvas.renderMode = RenderMode.WorldSpace;
@@ -122,6 +130,9 @@ public class WayangSpeechBubble : MonoBehaviour
         bubbleText = txtGo.AddComponent<TextMeshProUGUI>();
         bubbleText.text = "";
         bubbleText.fontSize = 24f;
+        bubbleText.enableAutoSizing = true;
+        bubbleText.fontSizeMin = 16f;
+        bubbleText.fontSizeMax = 24f;
         bubbleText.fontStyle = FontStyles.Bold;
         bubbleText.color = WayangKelirUI.ParchmentIvory;
         bubbleText.alignment = TextAlignmentOptions.Center;
@@ -157,9 +168,13 @@ public class WayangSpeechBubble : MonoBehaviour
         lastAppliedText = text;
         bubbleText.text = text;
 
-        float preferredWidth = Mathf.Clamp(bubbleText.preferredWidth + 44f, 180f, 430f);
-        float preferredHeight = Mathf.Clamp(bubbleText.preferredHeight + 26f, 70f, 128f);
+        Vector2 unwrapped = bubbleText.GetPreferredValues(text, Mathf.Infinity, 0f);
+        float preferredWidth = Mathf.Clamp(unwrapped.x + 44f, 180f, 430f);
+        float innerWidth = Mathf.Max(40f, preferredWidth - 36f);
+        Vector2 wrapped = bubbleText.GetPreferredValues(text, innerWidth, 0f);
+        float preferredHeight = Mathf.Clamp(wrapped.y + 26f, 70f, 128f);
         bubbleRect.sizeDelta = new Vector2(preferredWidth, preferredHeight);
+        bubbleText.ForceMeshUpdate();
     }
 
     private void LateUpdate()
@@ -180,6 +195,12 @@ public class WayangSpeechBubble : MonoBehaviour
         {
             smoothedLocalY = nextLocalY;
             worldCanvas.transform.localPosition = new Vector3(0f, smoothedLocalY, 0f);
+        }
+
+        float parentScaleY = Mathf.Abs(transform.localScale.y);
+        if (parentScaleY > 0.001f)
+        {
+            worldCanvas.transform.localScale = Vector3.one * (0.0016f / parentScaleY);
         }
 
         Transform cam = FaceCamera.MainCameraTransform;

@@ -1457,9 +1457,8 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 145446724}
-  - component: {fileID: 145446723}
-  - component: {fileID: 145446722}
   - component: {fileID: 145446726}
+  - component: {fileID: 145446727}
   m_Layer: 0
   m_Name: Puntadewa
   m_TagString: Untagged
@@ -1467,39 +1466,6 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!114 &145446722
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 145446721}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: cf1c7dd4ea4d1194d8ceb23b7b85c2ad, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::ZapparTargetVisibilityHandler
---- !u!114 &145446723
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 145446721}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 53a46277bb2e24858882d73be7e2e0a4, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Zappar.UAR::Zappar.ZapparImageTrackingTarget
-  Target: puntadewa_scaled.zpt
-  Orientation: 0
-  PreviewImageObject: {fileID: 1007742959}
-  OnSeenEvent:
-    m_PersistentCalls:
-      m_Calls: []
-  OnNotSeenEvent:
-    m_PersistentCalls:
-      m_Calls: []
 --- !u!4 &145446724
 Transform:
   m_ObjectHideFlags: 0
@@ -1543,6 +1509,20 @@ MonoBehaviour:
   localFallbackPrefab: {fileID: 0}
   playSoundOnLoad: 1
   customLoadSound: {fileID: 0}
+--- !u!114 &145446727
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 145446721}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 307fd49730198c14d95b34a281f02eb3, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MindARImageTarget
+  targetIndex: 3
+  characterName: Puntadewa
 --- !u!1 &151219800
 GameObject:
   m_ObjectHideFlags: 0
@@ -4024,9 +4004,8 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 294434368}
-  - component: {fileID: 294434367}
-  - component: {fileID: 294434366}
   - component: {fileID: 294434370}
+  - component: {fileID: 294434371}
   m_Layer: 0
   m_Name: Bima
   m_TagString: Untagged
@@ -4034,39 +4013,6 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!114 &294434366
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 294434365}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: cf1c7dd4ea4d1194d8ceb23b7b85c2ad, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::ZapparTargetVisibilityHandler
---- !u!114 &294434367
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 294434365}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 53a46277bb2e24858882d73be7e2e0a4, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Zappar.UAR::Zappar.ZapparImageTrackingTarget
-  Target: bima_scaled.zpt
-  Orientation: 0
-  PreviewImageObject: {fileID: 1361384969}
-  OnSeenEvent:
-    m_PersistentCalls:
-      m_Calls: []
-  OnNotSeenEvent:
-    m_PersistentCalls:
-      m_Calls: []
 --- !u!4 &294434368
 Transform:
   m_ObjectHideFlags: 0
@@ -4110,6 +4056,20 @@ MonoBehaviour:
   localFallbackPrefab: {fileID: 0}
   playSoundOnLoad: 1
   customLoadSound: {fileID: 0}
+--- !u!114 &294434371
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 294434365}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 307fd49730198c14d95b34a281f02eb3, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MindARImageTarget
+  targetIndex: 1
+  characterName: Bima
 --- !u!1 &296365314
 GameObject:
   m_ObjectHideFlags: 0
@@ -10754,9 +10714,8 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 842653769}
-  - component: {fileID: 842653768}
-  - component: {fileID: 842653767}
   - component: {fileID: 842653771}
+  - component: {fileID: 842653772}
   m_Layer: 0
   m_Name: Arjuna
   m_TagString: Untagged
@@ -10764,39 +10723,6 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!114 &842653767
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 842653765}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: cf1c7dd4ea4d1194d8ceb23b7b85c2ad, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::ZapparTargetVisibilityHandler
---- !u!114 &842653768
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 842653765}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 53a46277bb2e24858882d73be7e2e0a4, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Zappar.UAR::Zappar.ZapparImageTrackingTarget
-  Target: arjuna_scaled.zpt
-  Orientation: 0
-  PreviewImageObject: {fileID: 654797430}
-  OnSeenEvent:
-    m_PersistentCalls:
-      m_Calls: []
-  OnNotSeenEvent:
-    m_PersistentCalls:
-      m_Calls: []
 --- !u!4 &842653769
 Transform:
   m_ObjectHideFlags: 0
@@ -10840,6 +10766,20 @@ MonoBehaviour:
   localFallbackPrefab: {fileID: 0}
   playSoundOnLoad: 1
   customLoadSound: {fileID: 0}
+--- !u!114 &842653772
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 842653765}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 307fd49730198c14d95b34a281f02eb3, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MindARImageTarget
+  targetIndex: 0
+  characterName: Arjuna
 --- !u!1 &862125435
 GameObject:
   m_ObjectHideFlags: 0
@@ -12545,6 +12485,52 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 971439953}
   m_Mesh: {fileID: 4737078889992585366, guid: a209a13bbcf7634469cb0a9b2eebf385, type: 3}
+--- !u!1 &991311298
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 991311300}
+  - component: {fileID: 991311299}
+  m_Layer: 0
+  m_Name: MindARBridge
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &991311299
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 991311298}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bbc43d8d54a6f4040886efc455de35b7, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MindARBridge
+  arCamera: {fileID: 1528015898}
+  targetsFileName: targets.mind
+--- !u!4 &991311300
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 991311298}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1002741359
 GameObject:
   m_ObjectHideFlags: 0
@@ -15798,9 +15784,8 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 1288504957}
-  - component: {fileID: 1288504956}
-  - component: {fileID: 1288504955}
   - component: {fileID: 1288504959}
+  - component: {fileID: 1288504960}
   m_Layer: 0
   m_Name: Semar
   m_TagString: Untagged
@@ -15808,39 +15793,6 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!114 &1288504955
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1288504954}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: cf1c7dd4ea4d1194d8ceb23b7b85c2ad, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::ZapparTargetVisibilityHandler
---- !u!114 &1288504956
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1288504954}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 53a46277bb2e24858882d73be7e2e0a4, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Zappar.UAR::Zappar.ZapparImageTrackingTarget
-  Target: semar_scaled.zpt
-  Orientation: 0
-  PreviewImageObject: {fileID: 332982085}
-  OnSeenEvent:
-    m_PersistentCalls:
-      m_Calls: []
-  OnNotSeenEvent:
-    m_PersistentCalls:
-      m_Calls: []
 --- !u!4 &1288504957
 Transform:
   m_ObjectHideFlags: 0
@@ -15884,6 +15836,20 @@ MonoBehaviour:
   localFallbackPrefab: {fileID: 0}
   playSoundOnLoad: 1
   customLoadSound: {fileID: 0}
+--- !u!114 &1288504960
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1288504954}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 307fd49730198c14d95b34a281f02eb3, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MindARImageTarget
+  targetIndex: 5
+  characterName: Semar
 --- !u!1 &1295954256
 GameObject:
   m_ObjectHideFlags: 0
@@ -19034,7 +19000,6 @@ GameObject:
   - component: {fileID: 1528015899}
   - component: {fileID: 1528015898}
   - component: {fileID: 1528015897}
-  - component: {fileID: 1528015896}
   - component: {fileID: 1528015894}
   - component: {fileID: 1528015900}
   m_Layer: 0
@@ -19088,23 +19053,6 @@ MonoBehaviour:
     m_VarianceClampScale: 0.9
     m_ContrastAdaptiveSharpening: 0
   m_Version: 2
---- !u!114 &1528015896
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1528015893}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 37677d5322c344b439d86a6630bd7a6a, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Zappar.UAR::Zappar.ZapparCamera
-  AnchorOrigin: {fileID: 0}
-  UseFrontFacingCamera: 0
-  CameraAttitudeFromGyro: 0
-  MirrorCamera: 0
-  EditorCamera: USB2.0 HD UVC WebCam
 --- !u!81 &1528015897
 AudioListener:
   m_ObjectHideFlags: 0
@@ -19753,9 +19701,8 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 1555294933}
-  - component: {fileID: 1555294932}
-  - component: {fileID: 1555294931}
   - component: {fileID: 1555294935}
+  - component: {fileID: 1555294936}
   m_Layer: 0
   m_Name: Gatotkaca
   m_TagString: Untagged
@@ -19763,39 +19710,6 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!114 &1555294931
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1555294930}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: cf1c7dd4ea4d1194d8ceb23b7b85c2ad, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::ZapparTargetVisibilityHandler
---- !u!114 &1555294932
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1555294930}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 53a46277bb2e24858882d73be7e2e0a4, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Zappar.UAR::Zappar.ZapparImageTrackingTarget
-  Target: gatotkaca_scaled.zpt
-  Orientation: 0
-  PreviewImageObject: {fileID: 919547191}
-  OnSeenEvent:
-    m_PersistentCalls:
-      m_Calls: []
-  OnNotSeenEvent:
-    m_PersistentCalls:
-      m_Calls: []
 --- !u!4 &1555294933
 Transform:
   m_ObjectHideFlags: 0
@@ -19839,6 +19753,20 @@ MonoBehaviour:
   localFallbackPrefab: {fileID: 0}
   playSoundOnLoad: 1
   customLoadSound: {fileID: 0}
+--- !u!114 &1555294936
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1555294930}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 307fd49730198c14d95b34a281f02eb3, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MindARImageTarget
+  targetIndex: 2
+  characterName: Gatotkaca
 --- !u!1 &1557815927
 GameObject:
   m_ObjectHideFlags: 0
@@ -24053,9 +23981,8 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 1905628033}
-  - component: {fileID: 1905628032}
-  - component: {fileID: 1905628031}
   - component: {fileID: 1905628035}
+  - component: {fileID: 1905628036}
   m_Layer: 0
   m_Name: Rahwana
   m_TagString: Untagged
@@ -24063,39 +23990,6 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!114 &1905628031
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1905628029}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: cf1c7dd4ea4d1194d8ceb23b7b85c2ad, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::ZapparTargetVisibilityHandler
---- !u!114 &1905628032
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1905628029}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 53a46277bb2e24858882d73be7e2e0a4, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Zappar.UAR::Zappar.ZapparImageTrackingTarget
-  Target: rahwana_scaled.zpt
-  Orientation: 0
-  PreviewImageObject: {fileID: 50316985}
-  OnSeenEvent:
-    m_PersistentCalls:
-      m_Calls: []
-  OnNotSeenEvent:
-    m_PersistentCalls:
-      m_Calls: []
 --- !u!4 &1905628033
 Transform:
   m_ObjectHideFlags: 0
@@ -24139,6 +24033,20 @@ MonoBehaviour:
   localFallbackPrefab: {fileID: 0}
   playSoundOnLoad: 1
   customLoadSound: {fileID: 0}
+--- !u!114 &1905628036
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1905628029}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 307fd49730198c14d95b34a281f02eb3, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MindARImageTarget
+  targetIndex: 4
+  characterName: Rahwana
 --- !u!1 &1908108876
 GameObject:
   m_ObjectHideFlags: 0
@@ -26984,7 +26892,6 @@ GameObject:
   m_Component:
   - component: {fileID: 9900000002}
   - component: {fileID: 9900000003}
-  - component: {fileID: 9900000004}
   - component: {fileID: 9900000005}
   m_Layer: 0
   m_Name: Zappar Camera Background
@@ -27059,18 +26966,6 @@ Camera:
   m_OcclusionCulling: 0
   m_StereoConvergence: 10
   m_StereoSeparation: 0.022
---- !u!114 &9900000004
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 9900000001}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: cf107aa5ece594fe1aa6c80028ab66ac, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Zappar.UAR::Zappar.ZapparCameraBackground
 --- !u!114 &9900000005
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -27131,3 +27026,4 @@ SceneRoots:
   - {fileID: 1905628033}
   - {fileID: 325636431}
   - {fileID: 822705508}
+  - {fileID: 991311300}

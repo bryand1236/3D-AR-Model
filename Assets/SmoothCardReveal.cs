@@ -22,11 +22,23 @@ public class SmoothCardReveal : MonoBehaviour
     private bool hasBaseScale = false;
     private Renderer targetRenderer;
     private bool hasCachedRenderer = false;
+    private RotateOnDrag rotateOnDrag;
     private bool wasVisible = false;
     private float animationTimer = 1f;
 
+    public bool IsRevealing => animationTimer < 1f;
+    public Vector3 BaseScale
+    {
+        get
+        {
+            EnsureBaseScale();
+            return baseScale;
+        }
+    }
+
     void Awake()
     {
+        rotateOnDrag = GetComponent<RotateOnDrag>();
         EnsureBaseScale();
         CacheRenderer();
     }
@@ -35,7 +47,8 @@ public class SmoothCardReveal : MonoBehaviour
     {
         if (!hasBaseScale)
         {
-            baseScale = transform.localScale;
+            if (rotateOnDrag == null) rotateOnDrag = GetComponent<RotateOnDrag>();
+            baseScale = rotateOnDrag != null ? rotateOnDrag.InitialScale : transform.localScale;
             if (baseScale.sqrMagnitude < 0.00001f)
             {
                 baseScale = Vector3.one;
@@ -53,7 +66,10 @@ public class SmoothCardReveal : MonoBehaviour
             {
                 targetRenderer = GetComponentInChildren<Renderer>(true);
             }
-            hasCachedRenderer = true;
+            if (targetRenderer != null)
+            {
+                hasCachedRenderer = true;
+            }
         }
     }
 
@@ -75,18 +91,11 @@ public class SmoothCardReveal : MonoBehaviour
 
     public void TriggerReveal()
     {
-        var zvh = GetComponentInParent<ZapparTargetVisibilityHandler>();
-        if (zvh != null && !zvh.IsVisible)
-        {
-            wasVisible = false;
-            return;
-        }
-
         animationTimer = 0f;
         transform.localScale = Vector3.zero;
         wasVisible = true;
 
-        if (ARAudioManager.Instance != null)
+        if (playChimeOnReveal && ARAudioManager.Instance != null)
         {
             ARAudioManager.Instance.PlayCharacterLoadSound(gameObject.name);
         }
@@ -130,7 +139,8 @@ public class SmoothCardReveal : MonoBehaviour
                 scaleMultiplier = 1f;
             }
 
-            transform.localScale = baseScale * scaleMultiplier;
+            float pinchMultiplier = rotateOnDrag != null ? rotateOnDrag.CurrentScaleMultiplier : 1f;
+            transform.localScale = baseScale * (pinchMultiplier * scaleMultiplier);
         }
     }
 }

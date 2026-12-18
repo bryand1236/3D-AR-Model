@@ -109,6 +109,7 @@ public class StartupAssetDownloader : MonoBehaviour
     // Download tracking
     private Coroutine activeDownloadCoroutine;
     private UnityWebRequest activeWebRequest;
+    private string activeTempPath;
     private int currentlyDownloadingIndex = -1;
     private float currentFileProgress = 0f;
     private long totalBytesToDownload = 0;
@@ -358,8 +359,13 @@ public class StartupAssetDownloader : MonoBehaviour
 
     public void OpenPrompt()
     {
+#if UNITY_WEBGL && !UNITY_EDITOR
+        currentState = DialogState.Closed;
+        return;
+#else
         InvalidateCacheStatus();
         currentState = DialogState.Prompt;
+#endif
     }
 
     public void CloseDialog()
@@ -373,18 +379,26 @@ public class StartupAssetDownloader : MonoBehaviour
 
     public void StartDownloadSelected()
     {
+#if UNITY_WEBGL && !UNITY_EDITOR
+        currentState = DialogState.Closed;
+        return;
+#else
         if (activeDownloadCoroutine != null)
         {
             StopCoroutine(activeDownloadCoroutine);
         }
         activeDownloadCoroutine = StartCoroutine(DownloadSelectedRoutine());
+#endif
     }
 
     public void CancelDownloads()
     {
-        if (activeWebRequest != null && !activeWebRequest.isDone)
+        if (activeWebRequest != null)
         {
-            activeWebRequest.Abort();
+            if (!activeWebRequest.isDone)
+            {
+                activeWebRequest.Abort();
+            }
             activeWebRequest.Dispose();
             activeWebRequest = null;
         }
@@ -395,6 +409,22 @@ public class StartupAssetDownloader : MonoBehaviour
             activeDownloadCoroutine = null;
         }
 
+        if (!string.IsNullOrEmpty(activeTempPath))
+        {
+            try
+            {
+                if (File.Exists(activeTempPath)) File.Delete(activeTempPath);
+            }
+            catch { }
+            activeTempPath = null;
+        }
+
+        currentlyDownloadingIndex = -1;
+        currentFileProgress = 0f;
+        overallProgress = 0f;
+        totalBytesToDownload = 0;
+        totalBytesDownloadedSoFar = 0;
+        currentStatusMessage = "";
         currentState = DialogState.Closed;
     }
 
@@ -421,130 +451,171 @@ public class StartupAssetDownloader : MonoBehaviour
         errorMessage = "";
         autoCloseTimer = 0f;
 
-        string cacheDir = GetCacheDirectory();
-        if (!Directory.Exists(cacheDir))
+        try
         {
-            Directory.CreateDirectory(cacheDir);
-        }
-
-        // Silently ensure background Wawa asset is cached if missing (never shown in UI)
-        if (!CheckDiskCached(WawaBackgroundModel))
-        {
-            string wawaPath = GetCachedFilePath(WawaBackgroundModel);
-            string wawaTemp = wawaPath + ".tmp";
-            string wawaUrl = GetModelUrl(WawaBackgroundModel);
-            using (var wawaReq = new UnityWebRequest(wawaUrl, UnityWebRequest.kHttpVerbGET))
+            string cacheDir = GetCacheDirectory();
+            if (!Directory.Exists(cacheDir))
             {
-                wawaReq.downloadHandler = new DownloadHandlerFile(wawaTemp);
-                wawaReq.timeout = 30;
-                var op = wawaReq.SendWebRequest();
-                while (!op.isDone) yield return null;
-                if (wawaReq.result == UnityWebRequest.Result.Success && File.Exists(wawaTemp))
+                Directory.CreateDirectory(cacheDir);
+            }
+
+            // Silently ensure background Wawa asset is cached if missing (never shown in UI)
+            if (!CheckDiskCached(WawaBackgroundModel))
+            {
+                string wawaPath = GetCachedFilePath(WawaBackgroundModel);
+                string wawaTemp = wawaPath + ".tmp";
+                activeTempPath = wawaTemp;
+                string wawaUrl = GetModelUrl(WawaBackgroundModel);
+                if (File.Exists(wawaTemp))
                 {
-                    try
-                    {
-                        if (File.Exists(wawaPath)) File.Delete(wawaPath);
-                        File.Move(wawaTemp, wawaPath);
-                    }
-                    catch {}
+                    try { File.Delete(wawaTemp); } catch { }
                 }
-            }
-        }
-
-        totalBytesToDownload = GetSelectedMissingBytes();
-        totalBytesDownloadedSoFar = 0;
-        overallProgress = 0f;
-
-        int lang = LanguageSwitcher.GlobalLanguageIndex;
-
-        for (int i = 0; i < AllModels.Length; i++)
-        {
-            ModelEntry entry = AllModels[i];
-            if (!entry.isSelected)
-            {
-                continue;
-            }
-
-            string finalPath = GetCachedFilePath(entry.characterName, entry.modelFileName);
-            if (IsModelCached(entry))
-            {
-                continue;
-            }
-
-            currentlyDownloadingIndex = i;
-            string url = GetModelUrl(entry);
-            string tempPath = finalPath + ".tmp";
-
-            currentStatusMessage = L(lang,
-                $"Mengunduh {entry.displayName} ({FormatBytes(entry.fileSizeBytes)})...",
-                $"Downloading {entry.displayName} ({FormatBytes(entry.fileSizeBytes)})...",
-                $"Ngundhuh {entry.displayName} ({FormatBytes(entry.fileSizeBytes)})..."
-            );
-
-            if (File.Exists(tempPath))
-            {
-                try { File.Delete(tempPath); } catch { }
-            }
-
-            using (activeWebRequest = new UnityWebRequest(url, UnityWebRequest.kHttpVerbGET))
-            {
-                activeWebRequest.downloadHandler = new DownloadHandlerFile(tempPath);
-                activeWebRequest.timeout = 180;
-
-                var asyncOp = activeWebRequest.SendWebRequest();
-
-                while (!asyncOp.isDone)
+                using (activeWebRequest = new UnityWebRequest(wawaUrl, UnityWebRequest.kHttpVerbGET))
                 {
-                    currentFileProgress = activeWebRequest.downloadProgress;
-                    long fileDownloadedBytes = (long)(currentFileProgress * entry.fileSizeBytes);
-                    long totalNow = totalBytesDownloadedSoFar + fileDownloadedBytes;
-                    overallProgress = totalBytesToDownload > 0 ? (float)totalNow / totalBytesToDownload : 0f;
-                    yield return null;
-                }
-
-                if (activeWebRequest.result == UnityWebRequest.Result.Success)
-                {
-                    try
+                    activeWebRequest.downloadHandler = new DownloadHandlerFile(wawaTemp);
+                    activeWebRequest.timeout = 180;
+                    var op = activeWebRequest.SendWebRequest();
+                    while (!op.isDone) yield return null;
+                    if (activeWebRequest.result == UnityWebRequest.Result.Success && File.Exists(wawaTemp))
                     {
-                        if (File.Exists(finalPath))
+                        try
                         {
-                            File.Delete(finalPath);
+                            if (File.Exists(wawaPath)) File.Delete(wawaPath);
+                            File.Move(wawaTemp, wawaPath);
                         }
-                        File.Move(tempPath, finalPath);
-                        totalBytesDownloadedSoFar += entry.fileSizeBytes;
-                        InvalidateCacheStatus();
-                        Debug.Log($"[StartupAssetDownloader] Successfully cached {entry.displayName} to {finalPath}");
+                        catch
+                        {
+                            try { if (File.Exists(wawaTemp)) File.Delete(wawaTemp); } catch { }
+                        }
                     }
-                    catch (Exception ex)
+                    else
                     {
-                        Debug.LogError($"[StartupAssetDownloader] Error finalizing {entry.displayName}: {ex.Message}");
+                        try { if (File.Exists(wawaTemp)) File.Delete(wawaTemp); } catch { }
                     }
                 }
-                else
-                {
-                    Debug.LogError($"[StartupAssetDownloader] Failed to download {entry.displayName} from {url}: {activeWebRequest.error}");
-                    if (File.Exists(tempPath))
-                    {
-                        try { File.Delete(tempPath); } catch { }
-                    }
-
-                    errorMessage = L(lang,
-                        $"Gagal mengunduh {entry.displayName}. Periksa koneksi internet.",
-                        $"Failed to download {entry.displayName}. Please check internet connection.",
-                        $"Gagal ngundhuh {entry.displayName}. Priksa sambungan internet."
-                    );
-                    currentState = DialogState.Failed;
-                    yield break;
-                }
+                activeWebRequest = null;
+                activeTempPath = null;
             }
 
-            activeWebRequest = null;
-        }
+            totalBytesToDownload = GetSelectedMissingBytes();
+            totalBytesDownloadedSoFar = 0;
+            overallProgress = 0f;
 
-        currentlyDownloadingIndex = -1;
-        overallProgress = 1f;
-        currentState = DialogState.Completed;
-        autoCloseTimer = 3.0f;
+            int lang = LanguageSwitcher.GlobalLanguageIndex;
+
+            for (int i = 0; i < AllModels.Length; i++)
+            {
+                ModelEntry entry = AllModels[i];
+                if (!entry.isSelected)
+                {
+                    continue;
+                }
+
+                string finalPath = GetCachedFilePath(entry.characterName, entry.modelFileName);
+                if (IsModelCached(entry))
+                {
+                    continue;
+                }
+
+                currentlyDownloadingIndex = i;
+                string url = GetModelUrl(entry);
+                string tempPath = finalPath + ".tmp";
+                activeTempPath = tempPath;
+
+                currentStatusMessage = L(lang,
+                    $"Mengunduh {entry.displayName} ({FormatBytes(entry.fileSizeBytes)})...",
+                    $"Downloading {entry.displayName} ({FormatBytes(entry.fileSizeBytes)})...",
+                    $"Ngundhuh {entry.displayName} ({FormatBytes(entry.fileSizeBytes)})..."
+                );
+
+                if (File.Exists(tempPath))
+                {
+                    try { File.Delete(tempPath); } catch { }
+                }
+
+                using (activeWebRequest = new UnityWebRequest(url, UnityWebRequest.kHttpVerbGET))
+                {
+                    activeWebRequest.downloadHandler = new DownloadHandlerFile(tempPath);
+                    activeWebRequest.timeout = 180;
+
+                    var asyncOp = activeWebRequest.SendWebRequest();
+
+                    while (!asyncOp.isDone)
+                    {
+                        currentFileProgress = activeWebRequest.downloadProgress;
+                        long fileDownloadedBytes = (long)(currentFileProgress * entry.fileSizeBytes);
+                        long totalNow = totalBytesDownloadedSoFar + fileDownloadedBytes;
+                        overallProgress = totalBytesToDownload > 0 ? (float)totalNow / totalBytesToDownload : 0f;
+                        yield return null;
+                    }
+
+                    if (activeWebRequest.result == UnityWebRequest.Result.Success)
+                    {
+                        bool moveFailed = false;
+                        try
+                        {
+                            if (File.Exists(finalPath))
+                            {
+                                File.Delete(finalPath);
+                            }
+                            File.Move(tempPath, finalPath);
+                            totalBytesDownloadedSoFar += entry.fileSizeBytes;
+                            InvalidateCacheStatus();
+                            Debug.Log($"[StartupAssetDownloader] Successfully cached {entry.displayName} to {finalPath}");
+                        }
+                        catch (Exception ex)
+                        {
+                            Debug.LogError($"[StartupAssetDownloader] Error finalizing {entry.displayName}: {ex.Message}");
+                            if (File.Exists(tempPath))
+                            {
+                                try { File.Delete(tempPath); } catch { }
+                            }
+                            errorMessage = L(lang,
+                                $"Gagal menyimpan {entry.displayName}.",
+                                $"Failed to save {entry.displayName}.",
+                                $"Gagal nyimpen {entry.displayName}."
+                            );
+                            currentState = DialogState.Failed;
+                            moveFailed = true;
+                        }
+                        if (moveFailed)
+                        {
+                            yield break;
+                        }
+                    }
+                    else
+                    {
+                        Debug.LogError($"[StartupAssetDownloader] Failed to download {entry.displayName} from {url}: {activeWebRequest.error}");
+                        if (File.Exists(tempPath))
+                        {
+                            try { File.Delete(tempPath); } catch { }
+                        }
+
+                        errorMessage = L(lang,
+                            $"Gagal mengunduh {entry.displayName}. Periksa koneksi internet.",
+                            $"Failed to download {entry.displayName}. Please check internet connection.",
+                            $"Gagal ngundhuh {entry.displayName}. Priksa sambungan internet."
+                        );
+                        currentState = DialogState.Failed;
+                        yield break;
+                    }
+                }
+
+                activeWebRequest = null;
+                activeTempPath = null;
+            }
+
+            currentlyDownloadingIndex = -1;
+            overallProgress = 1f;
+            currentState = DialogState.Completed;
+            autoCloseTimer = 3.0f;
+        }
+        finally
+        {
+            activeWebRequest = null;
+            activeTempPath = null;
+            activeDownloadCoroutine = null;
+        }
     }
 
     void Update()

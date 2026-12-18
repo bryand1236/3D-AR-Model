@@ -35,6 +35,7 @@ public class ARGuidanceHUD : MonoBehaviour
     public float PairInteractionHudDim => isPairInteracting ? 0.35f : 1.0f;
     public bool IsCacheConfirmOpen => isCacheConfirmOpen;
     public bool IsZapparScene => isZapparScene;
+    public bool HasMindARBridge => cachedMindarBridge != null;
     public CaptureMode CurrentCaptureMode => currentCaptureMode;
     public float VideoRecordStartTime => videoRecordStartTime;
     public float VideoRecordedDuration => videoRecordedDuration;
@@ -127,6 +128,10 @@ public class ARGuidanceHUD : MonoBehaviour
     private bool hasTrackedCard = false;
     private bool isFrontCamera = false;
     private bool isZapparScene = false;
+    private MindARBridge cachedMindarBridge;
+    private bool searchedMindarBridge = false;
+    private readonly HashSet<string> activeMindarTargets = new HashSet<string>(System.StringComparer.OrdinalIgnoreCase);
+    private bool isDestroying = false;
 
     // Snapshot & Feedback state
     public enum CaptureMode { Photo = 0, Video = 1 }
@@ -229,10 +234,19 @@ public class ARGuidanceHUD : MonoBehaviour
 
     void Awake()
     {
+        if (instance != null && instance != this)
+        {
+            Destroy(gameObject);
+            return;
+        }
         instance = this;
+        if (transform.parent == null)
+        {
+            DontDestroyOnLoad(gameObject);
+        }
+
         isMobileDevice = Application.isMobilePlatform;
-        isZapparScene = SceneManager.GetActiveScene().name.IndexOf("Zappar", System.StringComparison.OrdinalIgnoreCase) >= 0
-                        || FindAnyObjectByType<ZapparBaseCamera>() != null;
+        RefreshSceneState();
 #if UNITY_ANDROID || UNITY_IOS || UNITY_WEBGL
         showCameraSwitchButton = false;
 #endif
@@ -244,6 +258,39 @@ public class ARGuidanceHUD : MonoBehaviour
         {
             gameObject.AddComponent<ARGuidanceHUD_UGUI>();
         }
+    }
+
+    void OnEnable()
+    {
+        if (instance == this)
+        {
+            SceneManager.sceneLoaded += OnSceneLoaded;
+        }
+    }
+
+    void OnDisable()
+    {
+        SceneManager.sceneLoaded -= OnSceneLoaded;
+        hideUIForCapture = false;
+        isCapturing = false;
+        isRecordingVideo = false;
+    }
+
+    private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
+    {
+        RefreshSceneState();
+    }
+
+    private void RefreshSceneState()
+    {
+        isZapparScene = SceneManager.GetActiveScene().name.IndexOf("Zappar", System.StringComparison.OrdinalIgnoreCase) >= 0
+                        || FindAnyObjectByType<ZapparBaseCamera>() != null;
+        cachedMindarBridge = FindAnyObjectByType<MindARBridge>();
+        searchedMindarBridge = true;
+        activeMindarTargets.Clear();
+        hasTrackedCard = false;
+        currentTrackedName = "";
+        RefreshObservers();
     }
 
     private Texture2D TrackOwnedTex(Texture2D tex)
@@ -657,35 +704,57 @@ public class ARGuidanceHUD : MonoBehaviour
     public void RefreshObservers()
     {
 #if !UNITY_WEBGL
-        imageTargets = Object.FindObjectsByType<ImageTargetBehaviour>(FindObjectsInactive.Include);
-        cachedImageTargetNames = new string[imageTargets.Length];
-        for (int i = 0; i < imageTargets.Length; i++)
+        if (isZapparScene || cachedMindarBridge != null)
         {
-            var it = imageTargets[i];
-            if (it == null) continue;
+            imageTargets = System.Array.Empty<ImageTargetBehaviour>();
+            cachedImageTargetNames = System.Array.Empty<string>();
+            observers = System.Array.Empty<ObserverBehaviour>();
+            cachedObserverNames = System.Array.Empty<string>();
+            return;
+        }
+
+        var rawTargets = Object.FindObjectsByType<ImageTargetBehaviour>(FindObjectsInactive.Exclude);
+        var activeTargets = new List<ImageTargetBehaviour>(rawTargets.Length);
+        var targetNames = new List<string>(rawTargets.Length);
+        for (int i = 0; i < rawTargets.Length; i++)
+        {
+            var it = rawTargets[i];
+            if (it == null || !it.isActiveAndEnabled) continue;
             string formatted = FormatWayangName(it.TargetName);
             if (string.IsNullOrEmpty(formatted) && it.gameObject != null)
             {
                 formatted = FormatWayangName(it.gameObject.name);
             }
-            cachedImageTargetNames[i] = formatted;
+            activeTargets.Add(it);
+            targetNames.Add(formatted);
         }
+        imageTargets = activeTargets.ToArray();
+        cachedImageTargetNames = targetNames.ToArray();
 
         if (imageTargets.Length == 0)
         {
-            observers = Object.FindObjectsByType<ObserverBehaviour>(FindObjectsInactive.Include);
-            cachedObserverNames = new string[observers.Length];
-            for (int i = 0; i < observers.Length; i++)
+            var rawObservers = Object.FindObjectsByType<ObserverBehaviour>(FindObjectsInactive.Exclude);
+            var activeObservers = new List<ObserverBehaviour>(rawObservers.Length);
+            var observerNames = new List<string>(rawObservers.Length);
+            for (int i = 0; i < rawObservers.Length; i++)
             {
-                var obs = observers[i];
-                if (obs == null || obs is DevicePoseBehaviour) continue;
+                var obs = rawObservers[i];
+                if (obs == null || !obs.isActiveAndEnabled || obs is DevicePoseBehaviour) continue;
                 string formatted = FormatWayangName(obs.TargetName);
                 if (string.IsNullOrEmpty(formatted) && obs.gameObject != null)
                 {
                     formatted = FormatWayangName(obs.gameObject.name);
                 }
-                cachedObserverNames[i] = formatted;
+                activeObservers.Add(obs);
+                observerNames.Add(formatted);
             }
+            observers = activeObservers.ToArray();
+            cachedObserverNames = observerNames.ToArray();
+        }
+        else
+        {
+            observers = System.Array.Empty<ObserverBehaviour>();
+            cachedObserverNames = System.Array.Empty<string>();
         }
 #endif
     }
@@ -695,6 +764,7 @@ public class ARGuidanceHUD : MonoBehaviour
         string formatted = FormatWayangName(targetName);
         if (!string.IsNullOrEmpty(formatted))
         {
+            activeMindarTargets.Add(formatted);
             currentTrackedName = formatted;
             hasTrackedCard = true;
             lostGraceTimer = 0f;
@@ -704,7 +774,25 @@ public class ARGuidanceHUD : MonoBehaviour
     public void NotifyTargetLost(string targetName)
     {
         string formatted = FormatWayangName(targetName);
-        if (currentTrackedName == formatted || currentTrackedName == targetName)
+        if (!string.IsNullOrEmpty(formatted))
+        {
+            activeMindarTargets.Remove(formatted);
+        }
+
+        if (activeMindarTargets.Count > 0)
+        {
+            if (currentTrackedName == formatted || currentTrackedName == targetName || !activeMindarTargets.Contains(currentTrackedName))
+            {
+                foreach (var remaining in activeMindarTargets)
+                {
+                    currentTrackedName = remaining;
+                    break;
+                }
+            }
+            hasTrackedCard = true;
+            lostGraceTimer = 0f;
+        }
+        else if (currentTrackedName == formatted || currentTrackedName == targetName)
         {
             hasTrackedCard = false;
         }
@@ -712,77 +800,100 @@ public class ARGuidanceHUD : MonoBehaviour
 
     void Update()
     {
+        if (!searchedMindarBridge)
+        {
+            searchedMindarBridge = true;
+            cachedMindarBridge = FindAnyObjectByType<MindARBridge>();
+        }
+#if UNITY_WEBGL && !UNITY_EDITOR
+        if (cachedMindarBridge != null)
+        {
+            bool shouldPause = WayangCardGallery.IsOpen || isSettingsOpen || isCacheConfirmOpen || StartupAssetDownloader.IsModalActive;
+            cachedMindarBridge.SetPaused(shouldPause);
+        }
+#endif
 #if !UNITY_WEBGL
-        if (imageTargets == null && observers == null)
+        if (!isZapparScene && cachedMindarBridge == null)
         {
-            RefreshObservers();
-        }
-
-        // Check if any Vuforia card is currently tracked using pre-resolved target names (zero GC)
-        bool hasVuforiaTargets = (imageTargets != null && imageTargets.Length > 0);
-        if (!hasVuforiaTargets && observers != null)
-        {
-            for (int i = 0; i < observers.Length; i++)
+            if (imageTargets == null && observers == null)
             {
-                if (observers[i] != null && !(observers[i] is DevicePoseBehaviour))
-                {
-                    hasVuforiaTargets = true;
-                    break;
-                }
+                RefreshObservers();
             }
-        }
 
-        if (hasVuforiaTargets)
-        {
-            bool anyTracked = false;
-            string detectedCard = "";
-
-            if (imageTargets != null && imageTargets.Length > 0)
-            {
-                for (int i = 0; i < imageTargets.Length; i++)
-                {
-                    var it = imageTargets[i];
-                    if (it != null && (it.TargetStatus.Status == Status.TRACKED || it.TargetStatus.Status == Status.EXTENDED_TRACKED))
-                    {
-                        string formatted = cachedImageTargetNames[i];
-                        if (!string.IsNullOrEmpty(formatted))
-                        {
-                            anyTracked = true;
-                            detectedCard = formatted;
-                            break;
-                        }
-                    }
-                }
-            }
-            else if (observers != null)
+            // Check if any Vuforia card is currently tracked using pre-resolved target names (zero GC)
+            bool hasVuforiaTargets = (imageTargets != null && imageTargets.Length > 0);
+            if (!hasVuforiaTargets && observers != null)
             {
                 for (int i = 0; i < observers.Length; i++)
                 {
-                    var obs = observers[i];
-                    if (obs == null || obs is DevicePoseBehaviour) continue;
-
-                    if (obs.TargetStatus.Status == Status.TRACKED || obs.TargetStatus.Status == Status.EXTENDED_TRACKED)
+                    if (observers[i] != null && !(observers[i] is DevicePoseBehaviour))
                     {
-                        string formatted = cachedObserverNames[i];
-                        if (!string.IsNullOrEmpty(formatted))
-                        {
-                            anyTracked = true;
-                            detectedCard = formatted;
-                            break;
-                        }
+                        hasVuforiaTargets = true;
+                        break;
                     }
                 }
             }
 
-            if (anyTracked && !string.IsNullOrEmpty(detectedCard))
+            if (hasVuforiaTargets)
             {
-                currentTrackedName = detectedCard;
-                hasTrackedCard = true;
-                lostGraceTimer = 0f;
+                bool anyTracked = false;
+                string detectedCard = "";
+
+                if (imageTargets != null && imageTargets.Length > 0)
+                {
+                    for (int i = 0; i < imageTargets.Length; i++)
+                    {
+                        var it = imageTargets[i];
+                        if (it != null && it.isActiveAndEnabled && (it.TargetStatus.Status == Status.TRACKED || it.TargetStatus.Status == Status.EXTENDED_TRACKED))
+                        {
+                            string formatted = cachedImageTargetNames[i];
+                            if (!string.IsNullOrEmpty(formatted))
+                            {
+                                anyTracked = true;
+                                detectedCard = formatted;
+                                break;
+                            }
+                        }
+                    }
+                }
+                else if (observers != null)
+                {
+                    for (int i = 0; i < observers.Length; i++)
+                    {
+                        var obs = observers[i];
+                        if (obs == null || !obs.isActiveAndEnabled || obs is DevicePoseBehaviour) continue;
+
+                        if (obs.TargetStatus.Status == Status.TRACKED || obs.TargetStatus.Status == Status.EXTENDED_TRACKED)
+                        {
+                            string formatted = cachedObserverNames[i];
+                            if (!string.IsNullOrEmpty(formatted))
+                            {
+                                anyTracked = true;
+                                detectedCard = formatted;
+                                break;
+                            }
+                        }
+                    }
+                }
+
+                if (anyTracked && !string.IsNullOrEmpty(detectedCard))
+                {
+                    currentTrackedName = detectedCard;
+                    hasTrackedCard = true;
+                    lostGraceTimer = 0f;
+                }
+                else
+                {
+                    hasTrackedCard = false;
+                    lostGraceTimer += Time.deltaTime;
+                    if (lostGraceTimer > 0.8f)
+                    {
+                        currentTrackedName = "";
+                    }
+                }
             }
-            else
+            else if (!hasTrackedCard && !string.IsNullOrEmpty(currentTrackedName))
             {
-                hasTrackedCard = false;
                 lostGraceTimer += Time.deltaTime;
                 if (lostGraceTimer > 0.8f)
                 {
@@ -844,7 +955,7 @@ public class ARGuidanceHUD : MonoBehaviour
 
     private void HandleCaptureModeSwipe()
     {
-        if (!showSnapshotButton || isRecordingVideo || isCapturing || IsScreenshotPreviewActive || isVideoPreviewActive || StartupAssetDownloader.IsModalActive)
+        if (!showSnapshotButton || isRecordingVideo || isCapturing || IsScreenshotPreviewActive || isVideoPreviewActive || StartupAssetDownloader.IsModalActive || isSettingsOpen || isCacheConfirmOpen || WayangCardGallery.IsOpen || isPairInteracting)
         {
             isSwipeTracking = false;
             return;
@@ -1029,7 +1140,7 @@ public class ARGuidanceHUD : MonoBehaviour
             GUI.Label(labelRect, curCode, langPillLabelStyle);
         }
 
-        // 2. Top-Right: Front/Back Camera Switch Button (hidden on WebGL), or Clear Cache Button when hidden
+        // 2. Top-Right: Front/Back Camera Switch Button (hidden on WebGL)
 #if !UNITY_WEBGL
         float camBtnSize = topBarHeight;
         if (showCameraSwitchButton)
@@ -1041,12 +1152,6 @@ public class ARGuidanceHUD : MonoBehaviour
                 SwitchCameraFacing();
             }
         }
-        else
-        {
-            DrawClearCacheButton(Screen.width - rightMargin, topBarY, topBarHeight, scale);
-        }
-#else
-        DrawClearCacheButton(Screen.width - rightMargin, topBarY, topBarHeight, scale);
 #endif
 
         // 3. Top-Middle: Download 3D Models Icon Button (Just a clean download icon)
@@ -1054,6 +1159,12 @@ public class ARGuidanceHUD : MonoBehaviour
         {
             float dlBtnSize = topBarHeight;
             float dlBtnX = Screen.width - rightMargin - dlBtnSize;
+#if !UNITY_WEBGL
+            if (showCameraSwitchButton)
+            {
+                dlBtnX -= (camBtnSize + 10f * scale);
+            }
+#endif
             float dlBtnY = topBarY;
             Rect dlRect = new Rect(dlBtnX, dlBtnY, dlBtnSize, dlBtnSize);
 
@@ -1279,33 +1390,6 @@ public class ARGuidanceHUD : MonoBehaviour
         }
     }
 
-    private void DrawClearCacheButton(float rightEdge, float topY, float height, float scale)
-    {
-        // Moved into StartupAssetDownloader dialog
-        return;
-
-        int lang = LanguageSwitcher.GlobalLanguageIndex;
-        string label = lang == 1 ? "Clear Cache" : (lang == 2 ? "Busak Cache" : "Hapus Cache");
-        float width = 114f * scale;
-        Rect rect = new Rect(rightEdge - width, topY, width, height);
-        if (GUI.Button(rect, GUIContent.none, langPillBtnStyle))
-        {
-            if (ARAudioManager.Instance != null) ARAudioManager.Instance.PlayButtonClick();
-            isCacheConfirmOpen = true;
-        }
-        if (Event.current.type == EventType.Repaint)
-        {
-            float iconSize = 14f * scale;
-            if (trashIconTex != null)
-            {
-                Rect iconRect = new Rect(rect.x + 10f * scale, rect.y + (height - iconSize) * 0.5f, iconSize, iconSize);
-                GUI.DrawTexture(iconRect, trashIconTex);
-            }
-            Rect textRect = new Rect(rect.x + 24f * scale, rect.y, rect.width - 26f * scale, height);
-            GUI.Label(textRect, label, toastLabelStyle);
-        }
-    }
-
     private void DrawCacheConfirmOverlay(float scale)
     {
         if (flashWhiteTex != null)
@@ -1432,6 +1516,9 @@ public class ARGuidanceHUD : MonoBehaviour
                 {
                     if (!hideExtraCardUI)
                     {
+                        var mindar = loader.GetComponent<MindARImageTarget>();
+                        if (mindar != null && !mindar.IsTracked) continue;
+
                         // Revealing: activate and trigger smooth pop-in reveal
                         if (!child.gameObject.activeSelf)
                         {
@@ -1522,8 +1609,8 @@ public class ARGuidanceHUD : MonoBehaviour
     }
 
     /// <summary>
-    /// Switches between Front and Back camera. Supports ZapparARScene across WebGL/mobile/Editor
-    /// and desktop webcams for Vuforia.
+    /// Switches between Front and Back camera. Supports ZapparARScene and MindAR WebGL
+    /// across WebGL/mobile/Editor and desktop webcams for Vuforia.
     /// </summary>
     public void SwitchCameraFacing()
     {
@@ -1580,13 +1667,16 @@ public class ARGuidanceHUD : MonoBehaviour
             }
 
             isFrontCamera = zapparCam.FrontFacingCamera;
-            string zToast = LanguageSwitcher.GlobalLanguageIndex == 1
-                ? (isFrontCamera ? "Front Camera" : "Back Camera")
-                : (LanguageSwitcher.GlobalLanguageIndex == 2
-                    ? (isFrontCamera ? "Kamera Ngarep" : "Kamera Mburi")
-                    : (isFrontCamera ? "Kamera Depan" : "Kamera Belakang"));
-            ShowToast(zToast, 1.8f);
             Debug.Log($"[ARGuidanceHUD] Zappar camera switched to: {(isFrontCamera ? "Front" : "Back")}");
+            return;
+        }
+
+        MindARBridge mindarBridge = FindAnyObjectByType<MindARBridge>();
+        if (mindarBridge != null)
+        {
+            isFrontCamera = !isFrontCamera;
+            mindarBridge.SwitchCamera();
+            Debug.Log($"[ARGuidanceHUD] MindAR camera switched to: {(isFrontCamera ? "Front" : "Back")}");
             return;
         }
 
@@ -1816,12 +1906,27 @@ public class ARGuidanceHUD : MonoBehaviour
 #endif
 
         DiscardPendingScreenshot(deleteCachedFile: true);
+        flashAlpha = 0.85f;
+#if UNITY_WEBGL && !UNITY_EDITOR
+        if (FindAnyObjectByType<MindARBridge>() != null)
+        {
+            Destroy(screenTex);
+            try
+            {
+                WayangSavePngToBrowser(pngBytes, pngBytes.Length, fileDisplayName, LanguageSwitcher.GlobalLanguageIndex);
+            }
+            catch (System.Exception ex)
+            {
+                Debug.LogError("[ARGuidanceHUD] WebGL save error: " + ex.Message);
+            }
+            yield break;
+        }
+#endif
         pendingScreenshotTex = screenTex;
         pendingScreenshotBytes = pngBytes;
         pendingCachedPath = cachedPath;
         pendingFileName = fileDisplayName;
         IsScreenshotPreviewActive = true;
-        flashAlpha = 0.85f;
     }
 
     private void DrawScreenshotPreviewOverlay(float scale)
@@ -1924,7 +2029,10 @@ public class ARGuidanceHUD : MonoBehaviour
         pendingScreenshotBytes = null;
         pendingCachedPath = null;
         pendingFileName = null;
-        IsScreenshotPreviewActive = false;
+        if (!isVideoPreviewActive)
+        {
+            IsScreenshotPreviewActive = false;
+        }
     }
 
     public void ConfirmSavePendingScreenshot()
@@ -2095,7 +2203,10 @@ public class ARGuidanceHUD : MonoBehaviour
 #if UNITY_WEBGL && !UNITY_EDITOR
         WayangStopVideoRecording();
 #else
-        StartCoroutine(CaptureVideoThumbRoutine());
+        if (!isDestroying && gameObject.activeInHierarchy)
+        {
+            StartCoroutine(CaptureVideoThumbRoutine());
+        }
 #endif
     }
 
@@ -2459,31 +2570,6 @@ public class ARGuidanceHUD : MonoBehaviour
         }
     }
 
-    private IEnumerator CaptureVideoGifFramesRoutine()
-    {
-        for (int i = 0; i < pendingVideoGifFrames.Count; i++)
-        {
-            if (pendingVideoGifFrames[i] != null) Destroy(pendingVideoGifFrames[i]);
-        }
-        pendingVideoGifFrames.Clear();
-
-        while (isRecordingVideo)
-        {
-            yield return new WaitForSeconds(0.20f);
-            if (!isRecordingVideo) break;
-            if (pendingVideoGifFrames.Count >= 20) break;
-            hideUIForCapture = true;
-            yield return new WaitForEndOfFrame();
-            try
-            {
-                var frame = ScreenCapture.CaptureScreenshotAsTexture();
-                if (frame != null) pendingVideoGifFrames.Add(frame);
-            }
-            catch {}
-            hideUIForCapture = false;
-        }
-    }
-
     private IEnumerator CaptureVideoThumbRoutine()
     {
         hideUIForCapture = true;
@@ -2664,6 +2750,7 @@ public class ARGuidanceHUD : MonoBehaviour
 
     void OnDestroy()
     {
+        isDestroying = true;
         if (isRecordingVideo) StopVideoRecording();
         CleanupActiveVideoCaptureResources();
         DiscardPendingScreenshot();

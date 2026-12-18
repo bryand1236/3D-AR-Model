@@ -5,7 +5,7 @@ AudioImporter:
     loadType: 0
     sampleRateSetting: 0
     sampleRateOverride: 44100
-    compressionFormat: 0
+    compressionFormat: 1
   3D: 0
   forceToMono: 1
   normalize: 1

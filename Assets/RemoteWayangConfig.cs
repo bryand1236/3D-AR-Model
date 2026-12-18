@@ -59,7 +59,7 @@ public class RemoteWayangConfig : MonoBehaviour
     /// </summary>
     public string GetFullModelUrl(string characterName, string fileName)
     {
-        if (string.IsNullOrEmpty(baseUrl)) return string.Empty;
+        if (string.IsNullOrEmpty(baseUrl) || string.IsNullOrEmpty(fileName)) return string.Empty;
 
         string cleanBase = baseUrl.Trim();
         if (!cleanBase.EndsWith("/"))
@@ -74,7 +74,8 @@ public class RemoteWayangConfig : MonoBehaviour
         string url = cleanBase + relativePath.Replace(" ", "%20");
         if (!string.IsNullOrEmpty(CacheBustToken))
         {
-            url += $"?v={CacheBustToken}";
+            string separator = url.Contains("?") ? "&" : "?";
+            url += $"{separator}v={CacheBustToken}";
         }
         return url;
     }

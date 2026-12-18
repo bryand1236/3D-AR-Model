@@ -81,10 +81,19 @@ public class ARAudioManager : MonoBehaviour
     private AudioSource audioSource;
     private AudioSource voiceSource;
     private string activeVoiceKey = "";
+    private bool activeVoiceWaitingForLoad = false;
     private float lastVoicePitch = 1.0f;
     private float voiceQueueGapTimer = 0f;
     private const float VOICE_TURN_GAP = 0.22f;
     private readonly List<QueuedVoice> pendingVoiceQueue = new List<QueuedVoice>();
+    private struct PendingOneShot
+    {
+        public AudioClip clip;
+        public float volume;
+        public float queuedTime;
+    }
+    private readonly List<PendingOneShot> pendingOneShots = new List<PendingOneShot>();
+    private readonly List<AudioClip> synthesizedClips = new List<AudioClip>();
     private readonly HashSet<string> activeAppearedVoiceKeys = new HashSet<string>(System.StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, AudioClip> characterClipCache = new Dictionary<string, AudioClip>(System.StringComparer.OrdinalIgnoreCase);
 
@@ -97,6 +106,8 @@ public class ARAudioManager : MonoBehaviour
     private float pairBgmFade01 = 0f;
     private float pairBgmMixClock = 0f;
     private bool needsPairClipsSwap = false;
+    private bool pairLayerAPlayAttempted = false;
+    private bool pairLayerBPlayAttempted = false;
     private AudioClip[] lightHitClips;
     private AudioClip[] heavyHitClips;
     private AudioClip[] whooshClips;
@@ -148,13 +159,19 @@ public class ARAudioManager : MonoBehaviour
 
     void OnDestroy()
     {
-        DestroyClipArray(ref lightHitClips);
-        DestroyClipArray(ref heavyHitClips);
-        DestroyClipArray(ref whooshClips);
-        DestroySingleClip(ref duelChallengeClip);
-        DestroySingleClip(ref duelAcceptClip);
-        DestroySingleClip(ref duelStartClip);
-        DestroySingleClip(ref duelVictoryClip);
+        for (int i = 0; i < synthesizedClips.Count; i++)
+        {
+            if (synthesizedClips[i] != null) Destroy(synthesizedClips[i]);
+        }
+        synthesizedClips.Clear();
+        lightHitClips = null;
+        heavyHitClips = null;
+        whooshClips = null;
+        duelChallengeClip = null;
+        duelAcceptClip = null;
+        duelStartClip = null;
+        duelVictoryClip = null;
+        pendingOneShots.Clear();
         pendingVoiceQueue.Clear();
         activeAppearedVoiceKeys.Clear();
         characterClipCache.Clear();
@@ -162,23 +179,10 @@ public class ARAudioManager : MonoBehaviour
         if (instance == this) instance = null;
     }
 
-    private static void DestroyClipArray(ref AudioClip[] clips)
+    private AudioClip TrackSynthesized(AudioClip clip)
     {
-        if (clips == null) return;
-        for (int i = 0; i < clips.Length; i++)
-        {
-            if (clips[i] != null) Destroy(clips[i]);
-        }
-        clips = null;
-    }
-
-    private static void DestroySingleClip(ref AudioClip clip)
-    {
-        if (clip != null)
-        {
-            Destroy(clip);
-            clip = null;
-        }
+        if (clip != null) synthesizedClips.Add(clip);
+        return clip;
     }
 
     private void LoadClipsIfNeeded()
@@ -219,7 +223,19 @@ public class ARAudioManager : MonoBehaviour
             clip.LoadAudioData();
         }
 
-        audioSource.PlayOneShot(clip, volume);
+        if (clip.loadState == AudioDataLoadState.Loaded)
+        {
+            audioSource.PlayOneShot(clip, volume);
+        }
+        else if (clip.loadState == AudioDataLoadState.Loading)
+        {
+            pendingOneShots.Add(new PendingOneShot
+            {
+                clip = clip,
+                volume = volume,
+                queuedTime = Time.unscaledTime
+            });
+        }
     }
 
     /// <summary>
@@ -228,8 +244,8 @@ public class ARAudioManager : MonoBehaviour
     /// </summary>
     public void PlayCardDiscoveryChime()
     {
-        if (Time.time - lastChimeTime < CHIME_COOLDOWN) return;
-        lastChimeTime = Time.time;
+        if (Time.unscaledTime - lastChimeTime < CHIME_COOLDOWN) return;
+        lastChimeTime = Time.unscaledTime;
 
         LoadClipsIfNeeded();
         PlayClip(cardDiscoveryChime, chimeVolume);
@@ -241,8 +257,8 @@ public class ARAudioManager : MonoBehaviour
     /// </summary>
     public void PlayLanguageSwitchChime()
     {
-        if (Time.time - lastLanguageChimeTime < LANGUAGE_CHIME_COOLDOWN) return;
-        lastLanguageChimeTime = Time.time;
+        if (Time.unscaledTime - lastLanguageChimeTime < LANGUAGE_CHIME_COOLDOWN) return;
+        lastLanguageChimeTime = Time.unscaledTime;
 
         LoadClipsIfNeeded();
         if (languageSwitchSound != null)
@@ -365,12 +381,28 @@ public class ARAudioManager : MonoBehaviour
         if (AudioListener.pause) AudioListener.pause = false;
         if (clip.loadState == AudioDataLoadState.Unloaded) clip.LoadAudioData();
 
+        if (clip.loadState == AudioDataLoadState.Failed)
+        {
+            activeVoiceKey = "";
+            activeVoiceWaitingForLoad = false;
+            return;
+        }
+
         voiceSource.Stop();
         voiceSource.clip = clip;
         voiceSource.volume = Mathf.Clamp01(volume);
         voiceSource.pitch = NextVariedVoicePitch();
         activeVoiceKey = key ?? "";
-        voiceSource.Play();
+
+        if (clip.loadState == AudioDataLoadState.Loaded)
+        {
+            activeVoiceWaitingForLoad = false;
+            voiceSource.Play();
+        }
+        else
+        {
+            activeVoiceWaitingForLoad = true;
+        }
     }
 
     private void EnqueueOrPlayVoice(string key, AudioClip clip, float volume)
@@ -378,7 +410,7 @@ public class ARAudioManager : MonoBehaviour
         if (clip == null) return;
         EnsureVoiceSource();
 
-        bool busy = voiceSource.isPlaying || voiceQueueGapTimer > 0f;
+        bool busy = activeVoiceWaitingForLoad || voiceSource.isPlaying || voiceQueueGapTimer > 0f;
         if (!busy)
         {
             StartVoicePlaybackNow(key, clip, volume);
@@ -390,10 +422,21 @@ public class ARAudioManager : MonoBehaviour
             return;
         }
 
-        for (int i = 0; i < pendingVoiceQueue.Count; i++)
+        if (!string.IsNullOrEmpty(key))
         {
-            if (string.Equals(pendingVoiceQueue[i].key, key, System.StringComparison.OrdinalIgnoreCase))
-                return;
+            for (int i = 0; i < pendingVoiceQueue.Count; i++)
+            {
+                if (string.Equals(pendingVoiceQueue[i].key, key, System.StringComparison.OrdinalIgnoreCase))
+                    return;
+            }
+        }
+        else
+        {
+            for (int i = 0; i < pendingVoiceQueue.Count; i++)
+            {
+                if (pendingVoiceQueue[i].clip == clip)
+                    return;
+            }
         }
 
         pendingVoiceQueue.Add(new QueuedVoice
@@ -473,6 +516,7 @@ public class ARAudioManager : MonoBehaviour
             voiceSource.Stop();
             voiceSource.clip = null;
             activeVoiceKey = "";
+            activeVoiceWaitingForLoad = false;
             if (pendingVoiceQueue.Count > 0)
             {
                 voiceQueueGapTimer = VOICE_TURN_GAP;
@@ -485,6 +529,7 @@ public class ARAudioManager : MonoBehaviour
         pendingVoiceQueue.Clear();
         activeAppearedVoiceKeys.Clear();
         activeVoiceKey = "";
+        activeVoiceWaitingForLoad = false;
         voiceQueueGapTimer = 0f;
         if (voiceSource != null)
         {
@@ -498,7 +543,7 @@ public class ARAudioManager : MonoBehaviour
         string key = NormalizeCharacterKey(characterName);
         if (string.IsNullOrEmpty(key)) return false;
 
-        if (voiceSource != null && voiceSource.isPlaying && string.Equals(activeVoiceKey, key, System.StringComparison.OrdinalIgnoreCase))
+        if (voiceSource != null && (activeVoiceWaitingForLoad || voiceSource.isPlaying) && string.Equals(activeVoiceKey, key, System.StringComparison.OrdinalIgnoreCase))
             return true;
 
         for (int i = 0; i < pendingVoiceQueue.Count; i++)
@@ -511,6 +556,25 @@ public class ARAudioManager : MonoBehaviour
 
     private void UpdateVoiceQueue(float dt)
     {
+        if (activeVoiceWaitingForLoad)
+        {
+            if (voiceSource == null || voiceSource.clip == null || voiceSource.clip.loadState == AudioDataLoadState.Failed)
+            {
+                activeVoiceWaitingForLoad = false;
+                activeVoiceKey = "";
+            }
+            else if (voiceSource.clip.loadState == AudioDataLoadState.Loaded)
+            {
+                activeVoiceWaitingForLoad = false;
+                if (AudioListener.pause) AudioListener.pause = false;
+                voiceSource.Play();
+            }
+            else
+            {
+                return;
+            }
+        }
+
         if (voiceSource != null && !voiceSource.isPlaying && !string.IsNullOrEmpty(activeVoiceKey))
         {
             activeVoiceKey = "";
@@ -525,7 +589,7 @@ public class ARAudioManager : MonoBehaviour
             voiceQueueGapTimer = Mathf.Max(0f, voiceQueueGapTimer - dt);
         }
 
-        if (voiceQueueGapTimer <= 0f && pendingVoiceQueue.Count > 0 && (voiceSource == null || !voiceSource.isPlaying))
+        if (voiceQueueGapTimer <= 0f && pendingVoiceQueue.Count > 0 && (voiceSource == null || (!voiceSource.isPlaying && !activeVoiceWaitingForLoad)))
         {
             QueuedVoice next = pendingVoiceQueue[0];
             pendingVoiceQueue.RemoveAt(0);
@@ -571,12 +635,21 @@ public class ARAudioManager : MonoBehaviour
             return;
         }
 
+        if (string.Compare(normA, normB, System.StringComparison.OrdinalIgnoreCase) > 0)
+        {
+            string tmp = normA;
+            normA = normB;
+            normB = tmp;
+        }
+
         if (!string.Equals(activePairCharA, normA, System.StringComparison.OrdinalIgnoreCase)
             || !string.Equals(activePairCharB, normB, System.StringComparison.OrdinalIgnoreCase))
         {
             activePairCharA = normA;
             activePairCharB = normB;
             needsPairClipsSwap = true;
+            pairLayerAPlayAttempted = false;
+            pairLayerBPlayAttempted = false;
         }
 
         pairBgmTargetActive = true;
@@ -598,7 +671,28 @@ public class ARAudioManager : MonoBehaviour
     {
         float dt = Time.unscaledDeltaTime;
 
-        if ((voiceSource != null && !voiceSource.isPlaying && !string.IsNullOrEmpty(activeVoiceKey))
+        if (pendingOneShots.Count > 0)
+        {
+            EnsureAudioSource();
+            for (int i = pendingOneShots.Count - 1; i >= 0; i--)
+            {
+                PendingOneShot item = pendingOneShots[i];
+                if (item.clip == null || item.clip.loadState == AudioDataLoadState.Failed || Time.unscaledTime - item.queuedTime > 2.0f)
+                {
+                    pendingOneShots.RemoveAt(i);
+                    continue;
+                }
+                if (item.clip.loadState == AudioDataLoadState.Loaded)
+                {
+                    if (AudioListener.pause) AudioListener.pause = false;
+                    if (audioSource != null) audioSource.PlayOneShot(item.clip, item.volume);
+                    pendingOneShots.RemoveAt(i);
+                }
+            }
+        }
+
+        if (activeVoiceWaitingForLoad
+            || (voiceSource != null && !voiceSource.isPlaying && !string.IsNullOrEmpty(activeVoiceKey))
             || voiceQueueGapTimer > 0f
             || pendingVoiceQueue.Count > 0)
         {
@@ -611,14 +705,20 @@ public class ARAudioManager : MonoBehaviour
 
         if (pairBgmTargetActive)
         {
-            if (needsPairClipsSwap || !pairBgmSourceA.isPlaying || !pairBgmSourceB.isPlaying)
+            if (needsPairClipsSwap || !pairLayerAPlayAttempted || !pairLayerBPlayAttempted)
             {
                 AudioClip clipA = LoadCharacterInteractionClip(activePairCharA);
                 AudioClip clipB = LoadCharacterInteractionClip(activePairCharB);
 
                 if (AudioListener.pause) AudioListener.pause = false;
-                StartPairLayerIfNeeded(pairBgmSourceA, clipA, 0f);
-                StartPairLayerIfNeeded(pairBgmSourceB, clipB, 0.35f);
+                if (needsPairClipsSwap || !pairLayerAPlayAttempted)
+                {
+                    pairLayerAPlayAttempted = StartPairLayerIfNeeded(pairBgmSourceA, clipA, 0f);
+                }
+                if (needsPairClipsSwap || !pairLayerBPlayAttempted)
+                {
+                    pairLayerBPlayAttempted = StartPairLayerIfNeeded(pairBgmSourceB, clipB, 0.35f);
+                }
                 needsPairClipsSwap = false;
             }
 
@@ -638,6 +738,8 @@ public class ARAudioManager : MonoBehaviour
                 activePairCharA = "";
                 activePairCharB = "";
                 needsPairClipsSwap = false;
+                pairLayerAPlayAttempted = false;
+                pairLayerBPlayAttempted = false;
                 return;
             }
         }
@@ -666,21 +768,39 @@ public class ARAudioManager : MonoBehaviour
         }
     }
 
-    private static void StartPairLayerIfNeeded(AudioSource src, AudioClip clip, float staggerNormalized)
+    private static bool StartPairLayerIfNeeded(AudioSource src, AudioClip clip, float staggerNormalized)
     {
-        if (src == null) return;
+        if (src == null) return true;
         if (clip == null)
         {
-            src.Stop();
-            src.clip = null;
-            return;
+            if (src.isPlaying || src.clip != null)
+            {
+                src.Stop();
+                src.clip = null;
+            }
+            return true;
         }
 
-        if (src.clip == clip && src.isPlaying) return;
+        if (src.clip == clip && src.isPlaying) return true;
 
         if (clip.loadState == AudioDataLoadState.Unloaded)
         {
             clip.LoadAudioData();
+        }
+
+        if (clip.loadState == AudioDataLoadState.Failed)
+        {
+            return true;
+        }
+
+        if (clip.loadState != AudioDataLoadState.Loaded)
+        {
+            if (src.clip != clip)
+            {
+                src.Stop();
+                src.clip = clip;
+            }
+            return false;
         }
 
         src.Stop();
@@ -688,7 +808,7 @@ public class ARAudioManager : MonoBehaviour
         src.pitch = 1f;
         src.volume = 0f;
 
-        if (staggerNormalized > 0f && clip.length > 0.5f && clip.loadState == AudioDataLoadState.Loaded)
+        if (staggerNormalized > 0f && clip.length > 0.5f)
         {
             src.time = Mathf.Clamp(clip.length * staggerNormalized, 0f, clip.length - 0.1f);
         }
@@ -698,6 +818,7 @@ public class ARAudioManager : MonoBehaviour
         }
 
         src.Play();
+        return true;
     }
 
     /// <summary>
@@ -742,9 +863,9 @@ public class ARAudioManager : MonoBehaviour
                 ? new[] { customLight }
                 : new[]
                 {
-                    SynthesizeHitClip("WayangHitLight_0", 0.14f, 0.94f, false, 101),
-                    SynthesizeHitClip("WayangHitLight_1", 0.14f, 1.00f, false, 202),
-                    SynthesizeHitClip("WayangHitLight_2", 0.14f, 1.07f, false, 303)
+                    TrackSynthesized(SynthesizeHitClip("WayangHitLight_0", 0.14f, 0.94f, false, 101)),
+                    TrackSynthesized(SynthesizeHitClip("WayangHitLight_1", 0.14f, 1.00f, false, 202)),
+                    TrackSynthesized(SynthesizeHitClip("WayangHitLight_2", 0.14f, 1.07f, false, 303))
                 };
         }
 
@@ -755,8 +876,8 @@ public class ARAudioManager : MonoBehaviour
                 ? new[] { customHeavy }
                 : new[]
                 {
-                    SynthesizeHitClip("WayangHitHeavy_0", 0.24f, 0.95f, true, 404),
-                    SynthesizeHitClip("WayangHitHeavy_1", 0.24f, 1.02f, true, 505)
+                    TrackSynthesized(SynthesizeHitClip("WayangHitHeavy_0", 0.24f, 0.95f, true, 404)),
+                    TrackSynthesized(SynthesizeHitClip("WayangHitHeavy_1", 0.24f, 1.02f, true, 505))
                 };
         }
 
@@ -767,8 +888,8 @@ public class ARAudioManager : MonoBehaviour
                 ? new[] { customWhoosh }
                 : new[]
                 {
-                    SynthesizeWhooshClip("WayangWhoosh_0", 0.10f, 0.95f, 606),
-                    SynthesizeWhooshClip("WayangWhoosh_1", 0.10f, 1.08f, 707)
+                    TrackSynthesized(SynthesizeWhooshClip("WayangWhoosh_0", 0.10f, 0.95f, 606)),
+                    TrackSynthesized(SynthesizeWhooshClip("WayangWhoosh_1", 0.10f, 1.08f, 707))
                 };
         }
     }
@@ -877,7 +998,7 @@ public class ARAudioManager : MonoBehaviour
         if (duelChallengeClip == null)
         {
             duelChallengeClip = Resources.Load<AudioClip>("Audio/Wayang_Duel_Challenge")
-                ?? SynthesizeGongClip("WayangDuelChallenge", 0.70f, 98f, 147f);
+                ?? TrackSynthesized(SynthesizeGongClip("WayangDuelChallenge", 0.70f, 98f, 147f));
         }
         PlayClip(duelChallengeClip, duelCueVolume);
     }
@@ -893,7 +1014,7 @@ public class ARAudioManager : MonoBehaviour
         if (duelAcceptClip == null)
         {
             duelAcceptClip = Resources.Load<AudioClip>("Audio/Wayang_Duel_Accept")
-                ?? SynthesizeAcceptClip("WayangDuelAccept", 0.42f);
+                ?? TrackSynthesized(SynthesizeAcceptClip("WayangDuelAccept", 0.42f));
         }
         PlayClip(duelAcceptClip, duelCueVolume);
     }
@@ -909,7 +1030,7 @@ public class ARAudioManager : MonoBehaviour
         if (duelStartClip == null)
         {
             duelStartClip = Resources.Load<AudioClip>("Audio/Wayang_Duel_Start")
-                ?? SynthesizeHitClip("WayangDuelStart", 0.30f, 1.12f, true, 909);
+                ?? TrackSynthesized(SynthesizeHitClip("WayangDuelStart", 0.30f, 1.12f, true, 909));
         }
         PlayClip(duelStartClip, duelCueVolume);
     }
@@ -925,7 +1046,7 @@ public class ARAudioManager : MonoBehaviour
         if (duelVictoryClip == null)
         {
             duelVictoryClip = Resources.Load<AudioClip>("Audio/Wayang_Duel_Victory")
-                ?? SynthesizeVictoryClip("WayangDuelVictory", 0.78f);
+                ?? TrackSynthesized(SynthesizeVictoryClip("WayangDuelVictory", 0.78f));
         }
         PlayClip(duelVictoryClip, duelCueVolume);
     }

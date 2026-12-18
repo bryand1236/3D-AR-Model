@@ -34,6 +34,7 @@ public class StartupAssetDownloader_UGUI : MonoBehaviour
     private GameObject clearSelGo;
     private TMP_Text clearSelText;
     private GameObject choicesScrollGo;
+    private RectTransform choicesScrollRt;
     private Image[] promptRowBgs;
     private Image[] promptCheckBoxes;
     private Image[] promptCheckBorders;
@@ -167,7 +168,7 @@ public class StartupAssetDownloader_UGUI : MonoBehaviour
 
         bool landscape = w > h * 1.05f;
         isLandscapeLayout = landscape;
-        scaler.referenceResolution = landscape ? new Vector2(1705f, 960f) : new Vector2(520f, 924f);
+        scaler.referenceResolution = landscape ? new Vector2(1020f, 574f) : new Vector2(520f, 924f);
         scaler.matchWidthOrHeight = landscape ? 0.5f : 0.20f;
         InvalidateCaches();
     }
@@ -194,7 +195,7 @@ public class StartupAssetDownloader_UGUI : MonoBehaviour
         if (key == lastPromptKey) return;
         lastPromptKey = key;
 
-        UpdateCardSize(480f, showCustomList ? 760f : 490f, 820f, showCustomList ? 720f : 440f);
+        UpdateCardSize(480f, showCustomList ? 760f : 490f, 720f, showCustomList ? 510f : 390f);
         ApplyPromptFooterLayout();
 
         titleText.text = L(lang, "Unduh Model Wayang 3D", "Download 3D Wayang Models", "Undhuh Modhel Wayang 3D");
@@ -287,7 +288,7 @@ public class StartupAssetDownloader_UGUI : MonoBehaviour
 
         if (lang != lastDlLang)
         {
-            UpdateCardSize(760f, 940f, 820f, 740f);
+            UpdateCardSize(480f, 760f, 720f, 510f);
             titleText.text = L(lang, "Mengunduh Model 3D...", "Downloading 3D Models...", "Ngundhuh Modhel 3D...");
             subtitleText.text = "";
             cancelDlText.text = L(lang, "Batal / Lanjutkan Nanti", "Cancel / Continue Later", "Batal / Banjurake Mengko");
@@ -357,7 +358,7 @@ public class StartupAssetDownloader_UGUI : MonoBehaviour
         lastMsgState = StartupAssetDownloader.DialogState.Completed;
         lastMsgLang = lang;
 
-        UpdateCardSize(720f, 480f, 760f, 440f);
+        UpdateCardSize(480f, 460f, 680f, 410f);
         titleText.text = L(lang, "Unduhan Berhasil", "Download Complete", "Pangundhuhan Kasil");
         subtitleText.text = "";
         messageBodyText.text = L(lang,
@@ -376,7 +377,7 @@ public class StartupAssetDownloader_UGUI : MonoBehaviour
         lastMsgLang = lang;
         lastErrMsg = err;
 
-        UpdateCardSize(720f, 520f, 760f, 470f);
+        UpdateCardSize(480f, 500f, 680f, 440f);
         titleText.text = L(lang, "Unduhan Terputus", "Download Interrupted", "Pangundhuhan Pedhot");
         subtitleText.text = "";
         messageBodyText.text = string.IsNullOrEmpty(err)
@@ -443,7 +444,7 @@ public class StartupAssetDownloader_UGUI : MonoBehaviour
             new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -24f), new Vector2(0f, 48f));
 
         customizeToggleGo = CreateKelirBtn("CustomizeToggleBtn", promptGroup.transform, new Vector2(0f, 1f), new Vector2(1f, 1f),
-            new Vector2(0.5f, 1f), new Vector2(0f, -86f), new Vector2(0f, 58f),
+            new Vector2(0.5f, 1f), new Vector2(0f, -84f), new Vector2(0f, 64f),
             WayangKelirUI.ControlSurface, WayangKelirUI.BrassHairline, () =>
             {
                 showCustomList = !showCustomList;
@@ -453,13 +454,13 @@ public class StartupAssetDownloader_UGUI : MonoBehaviour
             Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
 
         selectAllGo = CreateKelirBtn("SelectAllBtn", promptGroup.transform, new Vector2(0f, 1f), new Vector2(0.49f, 1f),
-            new Vector2(0.5f, 1f), new Vector2(0f, -156f), new Vector2(0f, 54f),
+            new Vector2(0.5f, 1f), new Vector2(0f, -158f), new Vector2(0f, 64f),
             WayangKelirUI.ControlSurface, WayangKelirUI.BrassHairline, () => { StartupAssetDownloader.SelectAll(); lastPromptKey = -1; }, out _, out _);
         selectAllText = CreateLabel("Lbl", selectAllGo.transform, "", 18f, FontStyles.Bold, WayangKelirUI.BodyParchment,
             Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
 
         clearSelGo = CreateKelirBtn("ClearSelBtn", promptGroup.transform, new Vector2(0.51f, 1f), new Vector2(1f, 1f),
-            new Vector2(0.5f, 1f), new Vector2(0f, -156f), new Vector2(0f, 54f),
+            new Vector2(0.5f, 1f), new Vector2(0f, -158f), new Vector2(0f, 64f),
             WayangKelirUI.ControlSurface, WayangKelirUI.BrassHairline, () => { StartupAssetDownloader.DeselectAll(); lastPromptKey = -1; }, out _, out _);
         clearSelText = CreateLabel("Lbl", clearSelGo.transform, "", 18f, FontStyles.Bold, WayangKelirUI.BodyParchment,
             Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
@@ -467,9 +468,9 @@ public class StartupAssetDownloader_UGUI : MonoBehaviour
         // Scrollable Viewport anchored flexibly between top controls and bottom action footer
         choicesScrollGo = CreateRect("ChoicesScroll", promptGroup.transform, Vector2.zero, Vector2.one,
             new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
-        RectTransform scrollRt = choicesScrollGo.GetComponent<RectTransform>();
-        scrollRt.offsetMin = new Vector2(0f, 168f);
-        scrollRt.offsetMax = new Vector2(0f, -224f);
+        choicesScrollRt = choicesScrollGo.GetComponent<RectTransform>();
+        choicesScrollRt.offsetMin = new Vector2(0f, 168f);
+        choicesScrollRt.offsetMax = new Vector2(0f, -232f);
 
         ScrollRect sr = choicesScrollGo.AddComponent<ScrollRect>();
         sr.horizontal = false;
@@ -574,6 +575,24 @@ public class StartupAssetDownloader_UGUI : MonoBehaviour
 
     private void ApplyPromptFooterLayout()
     {
+        float customTopShift = showCustomList ? 72f : 0f;
+        if (customizeToggleGo != null)
+        {
+            ((RectTransform)customizeToggleGo.transform).anchoredPosition = new Vector2(0f, -84f + customTopShift);
+        }
+        if (selectAllGo != null)
+        {
+            ((RectTransform)selectAllGo.transform).anchoredPosition = new Vector2(0f, -158f + customTopShift);
+        }
+        if (clearSelGo != null)
+        {
+            ((RectTransform)clearSelGo.transform).anchoredPosition = new Vector2(0f, -158f + customTopShift);
+        }
+        if (choicesScrollRt != null)
+        {
+            choicesScrollRt.offsetMin = new Vector2(0f, isLandscapeLayout ? 92f : 168f);
+            choicesScrollRt.offsetMax = new Vector2(0f, -232f + customTopShift);
+        }
         if (promptDividerRt != null)
         {
             promptDividerRt.anchoredPosition = new Vector2(0f, isLandscapeLayout ? 82f : 160f);
@@ -681,7 +700,10 @@ public class StartupAssetDownloader_UGUI : MonoBehaviour
         mgRt.offsetMax = new Vector2(0f, -80f);
 
         messageBodyText = CreateLabel("MsgBody", messageGroup.transform, "", 25f, FontStyles.Normal, WayangKelirUI.BodyParchment,
-            new Vector2(0f, 0.38f), new Vector2(1f, 0.96f), Vector2.zero, Vector2.zero);
+            Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+        RectTransform msgBodyRt = messageBodyText.GetComponent<RectTransform>();
+        msgBodyRt.offsetMin = new Vector2(0f, 162f);
+        msgBodyRt.offsetMax = new Vector2(0f, -8f);
 
         GameObject primGo = CreateKelirBtn("MsgPrimary", messageGroup.transform, new Vector2(0f, 0f), new Vector2(1f, 0f),
             new Vector2(0.5f, 0f), new Vector2(0f, 82f), new Vector2(0f, 68f),

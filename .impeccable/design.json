@@ -1,31 +1,40 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-03T03:14:00Z",
+  "generatedAt": "2026-12-17T10:32:00Z",
   "title": "Design System: Wayang AR",
   "extensions": {
     "colorMeta": {
       "brass-accent": { "role": "primary", "displayName": "Gilded Brass Accent", "canonical": "#e5a93b", "tonalRamp": ["#2d2009", "#5c4212", "#8b641c", "#ba8628", "#e5a93b", "#ecc067", "#f3d798", "#faf0d4"] },
       "brass-hairline": { "role": "primary", "displayName": "Antique Brass Hairline", "canonical": "#9e7838", "tonalRamp": ["#21190c", "#423217", "#634b23", "#81622e", "#9e7838", "#b69458", "#ceb484", "#e6d8bd"] },
+      "crimson-ember": { "role": "secondary", "displayName": "Crimson Ember", "canonical": "#b5382a", "tonalRamp": ["#280b08", "#4d1610", "#732219", "#982d21", "#b5382a", "#cd5f52", "#e19187", "#f4cbc6"] },
+      "close-hover": { "role": "secondary", "displayName": "Close Hover Terracotta", "canonical": "#7a241e", "tonalRamp": ["#1d0806", "#39100d", "#581915", "#7a241e", "#983d36", "#b6645e", "#d29691", "#ebd0ce"] },
       "outer-teak": { "role": "neutral", "displayName": "Outer Charred Teak", "canonical": "#120d09", "tonalRamp": ["#0a0705", "#120d09", "#241a12", "#3a2b1e", "#543f2d", "#745b45", "#9c836d", "#cfc1b3"] },
       "drawer-teak": { "role": "neutral", "displayName": "Drawer Dark Teak", "canonical": "#140f0b", "tonalRamp": ["#0c0907", "#140f0b", "#261c14", "#3d2d20", "#584331", "#78604b", "#a18974", "#d2c5b8"] },
-      "blencong-glow": { "role": "neutral", "displayName": "Blencong Amber Glow", "canonical": "#2b1f16", "tonalRamp": ["#17100c", "#2b1f16", "#423022", "#5d4431", "#7b5d46", "#9d7e66", "#bfa793", "#e2d6cc"] },
-      "parchment-ivory": { "role": "neutral", "displayName": "Parchment Ivory", "canonical": "#f7efe2", "tonalRamp": ["#2c261f", "#4c4338", "#6f6455", "#938674", "#b8aa97", "#dad0c0", "#eee4d4", "#f7efe2"] }
+      "blencong-glow": { "role": "neutral", "displayName": "Blencong Amber Press", "canonical": "#2b1f16", "tonalRamp": ["#17100c", "#2b1f16", "#423022", "#5d4431", "#7b5d46", "#9d7e66", "#bfa793", "#e2d6cc"] },
+      "control-surface": { "role": "neutral", "displayName": "Control Surface Teak", "canonical": "#18120c", "tonalRamp": ["#0d0a07", "#18120c", "#2b2117", "#423324", "#5d4935", "#7c654f", "#a38c76", "#d3c6b9"] },
+      "track-trough": { "role": "neutral", "displayName": "Track Trough Espresso", "canonical": "#0c0806", "tonalRamp": ["#060403", "#0c0806", "#1d1410", "#32231c", "#4b362b", "#6a5144", "#92796c", "#c8b9b1"] },
+      "quiet-rule": { "role": "neutral", "displayName": "Quiet Rule Umber", "canonical": "#32271b", "tonalRamp": ["#19130d", "#32271b", "#4b3b29", "#66513a", "#836a4e", "#a28a6e", "#c2b09a", "#e4dad0"] },
+      "parchment-ivory": { "role": "neutral", "displayName": "Parchment Ivory", "canonical": "#f7efe2", "tonalRamp": ["#2c261f", "#4c4338", "#6f6455", "#938674", "#b8aa97", "#dad0c0", "#eee4d4", "#f7efe2"] },
+      "body-parchment": { "role": "neutral", "displayName": "Body Parchment", "canonical": "#e5ddd0", "tonalRamp": ["#29241e", "#463f35", "#675d50", "#897d6d", "#aba090", "#c9bfb0", "#e5ddd0", "#f5f0e8"] },
+      "muted-parchment": { "role": "neutral", "displayName": "Muted Parchment", "canonical": "#c7b8a3", "tonalRamp": ["#252019", "#40372d", "#5d5042", "#7d6d5b", "#9e8e7a", "#c7b8a3", "#dfd5c7", "#f2ece4"] }
     },
     "typographyMeta": {
       "display": { "displayName": "Character Heading", "purpose": "Primary character display name in lore drawer." },
       "body": { "displayName": "Lore Copy", "purpose": "Scrollable trilingual biography copy." },
-      "label": { "displayName": "Stage & Tab Label", "purpose": "Character tab names and stage triggers." }
+      "label": { "displayName": "Stage & Tab Label", "purpose": "Character tab names, stage triggers, and tabular counters." }
     },
     "shadows": [
-      { "name": "flat-tonal", "value": "none", "purpose": "Surfaces stay matte and unshadowed; depth comes from scrims, 2px brass hairlines, and 3D stage lighting." }
+      { "name": "flat-tonal", "value": "none", "purpose": "Surfaces stay matte and unshadowed; depth comes from opaque scrims, 1-2px hairlines, and 3D stage lighting." }
     ],
     "motion": [
       { "name": "camera-orbit-damping", "value": "exp-out lerp(14 * unscaledDeltaTime)", "purpose": "Smooth 360-degree camera orbit and zoom damping." },
-      { "name": "card-tilt-mode", "value": "lerp(10 * unscaledDeltaTime)", "purpose": "Tilts card between horizontal 3D view and upright Card Only view." }
+      { "name": "card-tilt-mode", "value": "lerp(10 * unscaledDeltaTime)", "purpose": "Tilts card between horizontal 3D view and upright Card Only view." },
+      { "name": "deck-entrance", "value": "0.2s cubic-bezier(0.16, 1, 0.3, 1)", "purpose": "WebGL export modal entrance, disabled under prefers-reduced-motion." }
     ],
     "breakpoints": [
-      { "name": "portrait", "value": "aspect <= 1.05 (1080x1920 ref)" },
-      { "name": "landscape", "value": "aspect > 1.05 (1920x1080 ref)" }
+      { "name": "mobile-portrait", "value": "aspect <= 1.05 (390x844 physical; 480x854 HUD / 520x924 Gallery ref)" },
+      { "name": "mobile-landscape", "value": "aspect > 1.05 && height < 900 (844x390 physical; 1020x574 HUD / 1080x608 Gallery ref)" },
+      { "name": "desktop", "value": "aspect > 1.05 && height >= 900 (1920x1080 ref)" }
     ]
   },
   "components": [
@@ -33,9 +42,9 @@
       "name": "Stage Action Trigger",
       "kind": "button",
       "refersTo": "button-stage",
-      "description": "Compact backlit-stage trigger for Card Only toggle, voice playback, and camera reset.",
+      "description": "Matte Kelir stage trigger for Card Only toggle, voice playback, and camera reset.",
       "html": "<button class=\"ds-btn-stage\">Kartu Saja</button>",
-      "css": ".ds-btn-stage { background: rgba(24,18,12,0.9); color: #f7efe2; border: 1.5px solid #9e7838; border-radius: 16px; height: 56px; padding: 0 16px; font-weight: 700; cursor: pointer; transition: background 0.08s ease; } .ds-btn-stage:hover { background: #2b1f16; }"
+      "css": ".ds-btn-stage { background: #18120c; color: #f7efe2; border: 1.5px solid #9e7838; border-radius: 16px; min-height: 48px; padding: 12px 16px; font-weight: 700; cursor: pointer; transition: background-color 0.08s ease; } .ds-btn-stage:hover { background: #2b1f16; } .ds-btn-stage:focus-visible { outline: 2px solid #e5a93b; outline-offset: 2px; }"
     },
     {
       "name": "Stage Active Trigger",
@@ -43,7 +52,31 @@
       "refersTo": "button-stage-active",
       "description": "Highlighted brass state for active Card Only or playing audio control.",
       "html": "<button class=\"ds-btn-stage-active\">3D + Kartu</button>",
-      "css": ".ds-btn-stage-active { background: #e5a93b; color: #140f0b; border: 1.5px solid #e5a93b; border-radius: 16px; height: 56px; padding: 0 16px; font-weight: 700; cursor: pointer; }"
+      "css": ".ds-btn-stage-active { background: #e5a93b; color: #140f0b; border: 1.5px solid #e5a93b; border-radius: 16px; min-height: 48px; padding: 12px 16px; font-weight: 700; cursor: pointer; }"
+    },
+    {
+      "name": "Kelir Primary CTA",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Sole brass primary action inside export deck and startup downloader.",
+      "html": "<button class=\"ds-btn-primary\">Simpan Foto</button>",
+      "css": ".ds-btn-primary { background: #e5a93b; color: #140f0b; border: 1px solid #e5a93b; border-radius: 12px; min-height: 48px; padding: 10px 16px; font-size: 15px; font-weight: 700; cursor: pointer; transition: background-color 0.14s ease, transform 0.1s ease; } .ds-btn-primary:hover { background: #eeb956; } .ds-btn-primary:active { transform: scale(0.98); } .ds-btn-primary:focus-visible { outline: 2px solid #e5a93b; outline-offset: 2px; }"
+    },
+    {
+      "name": "Kelir Secondary Control",
+      "kind": "button",
+      "refersTo": "button-stage",
+      "description": "Quiet matte secondary action for fallback download or cancel.",
+      "html": "<button class=\"ds-btn-sec\">Batal</button>",
+      "css": ".ds-btn-sec { background: #18120c; color: #c7b8a3; border: 1px solid #32271b; border-radius: 12px; min-height: 48px; padding: 10px 14px; font-size: 14px; font-weight: 700; cursor: pointer; transition: background-color 0.14s ease, color 0.14s ease; } .ds-btn-sec:hover { background: #2b1f16; color: #f7efe2; } .ds-btn-sec:focus-visible { outline: 2px solid #e5a93b; outline-offset: 2px; }"
+    },
+    {
+      "name": "Kelir Modal Close Button",
+      "kind": "button",
+      "refersTo": "button-stage",
+      "description": "48x48px accessible close button with crimson hover state.",
+      "html": "<button class=\"ds-icon-close\" aria-label=\"Tutup\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.1\" stroke-linecap=\"round\"><line x1=\"6\" y1=\"6\" x2=\"18\" y2=\"18\"/><line x1=\"18\" y1=\"6\" x2=\"6\" y2=\"18\"/></svg></button>",
+      "css": ".ds-icon-close { width: 48px; height: 48px; border-radius: 10px; background: #18120c; border: 1px solid #32271b; color: #f7efe2; display: flex; align-items: center; justify-content: center; cursor: pointer; transition: background-color 0.14s ease, border-color 0.14s ease; } .ds-icon-close:hover { background: #7a241e; border-color: #9e7838; } .ds-icon-close:focus-visible { outline: 2px solid #e5a93b; outline-offset: 2px; }"
     },
     {
       "name": "Character Underline Tab",
@@ -51,28 +84,30 @@
       "refersTo": "tab-underline",
       "description": "Unboxed horizontal character selector tab inside the teak drawer.",
       "html": "<button class=\"ds-tab-active\">Arjuna</button>",
-      "css": ".ds-tab-active { background: transparent; color: #f7efe2; border: none; border-bottom: 3px solid #e5a93b; height: 64px; padding: 0 12px; font-weight: 700; cursor: pointer; }"
+      "css": ".ds-tab-active { background: #140f0b; color: #f7efe2; border: none; border-bottom: 3px solid #e5a93b; min-height: 48px; padding: 12px 8px; font-weight: 700; cursor: pointer; }"
     }
   ],
   "narrative": {
     "northStar": "The Kelir Dalang Stage",
-    "overview": "Wayang AR stages traditional Javanese Wayang Kulit figures inside a full-bleed dark-ironwood stage softly backlit like a kelir cloth screen under a blencong oil lamp, keeping chrome restrained so gold leaf and collector artwork lead.",
+    "overview": "Wayang AR pairs physical Wayang Kulit trading cards with interactive 3D puppets. Rather than trapping 3D artifacts inside nested modal boxes and generic gradient washes, the system stages each figure against solid dark-ironwood surfaces lit from a clean 3D stage setup, keeping HUD and modal chrome matte and restrained so gold leaf, carved buffalo-hide silhouettes, and live camera AR command the viewport.",
     "keyCharacteristics": [
-      "Full-bleed backlit kelir 3D stage with zero nested box modals",
-      "Strict 3-core palette plus 1 gilded brass accent reserved for active state and drawer seam",
-      "Underline character tab rail showing all 6 figures cleanly",
-      "Adaptive Portrait (66/34) and Landscape (58/42) responsive split"
+      "Solid matte Kelir grounds (#120d09, #140f0b) with zero radial gradient washes or blurred backdrops",
+      "Strict dark-wood/parchment core tones plus 1 gilded brass accent (#e5a93b)",
+      "Mobile-first >= 48px physical tap targets across 390x844 portrait and 844x390 landscape",
+      "Trilingual support (Indonesian, English, Aksara Jawa) with automatic TMP_FontAsset and line-spacing adaptation"
     ],
     "rules": [
-      { "name": "The One Brass Voice Rule", "body": "#e5a93b highlights active focus and active state toggles only, keeping idle controls matte.", "section": "colors" }
+      { "name": "The One Brass Voice Rule", "body": "#e5a93b marks the active focus, active voice/mode toggle, or the drawer seam rule, never every static button at rest.", "section": "colors" }
     ],
     "dos": [
-      "Do keep all foreground/background pairs at >= 4.5:1 WCAG AA contrast.",
-      "Do calibrate gallery lights carefully (6.5f key, 5.5f rim) to preserve metallic gold textures."
+      "Do validate every new text and border pairing against WCAG AA (>= 4.5:1 text, >= 3:1 non-text borders).",
+      "Do keep all interactive buttons >= 48x48 physical px on 390x844 portrait and 844x390 landscape with >= 8px spacing.",
+      "Do implement explicit Empty, Loading, and Error recovery states plus full keyboard shortcuts (Escape, Left/Right, M, R, Space) and prefers-reduced-motion support."
     ],
     "donts": [
-      "Don't stack rounded card chrome inside rounded modal boxes.",
-      "Don't use em dashes (—) in interface copy."
+      "Don't use radial gradient washes, backdrop-filter: blur(), pulsing decorative animations, or nested rounded modal boxes.",
+      "Don't use em dashes (—) in UI copy (R-02), user-scalable=no in viewport meta, or pill-shaped containers for character bio panels.",
+      "Don't place high-intensity (15+) point lights inside the gallery stage; keep key/rim lights calibrated (6.5f / 5.5f) to preserve gold-leaf detail."
     ]
   }
 }

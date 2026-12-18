@@ -30,7 +30,10 @@ public class FaceCamera : MonoBehaviour
             {
                 cachedRenderer = GetComponentInChildren<Renderer>(true);
             }
-            hasCachedRenderer = true;
+            if (cachedRenderer != null)
+            {
+                hasCachedRenderer = true;
+            }
         }
         return cachedRenderer == null || cachedRenderer.enabled;
     }
@@ -42,10 +45,7 @@ public class FaceCamera : MonoBehaviour
             if (cachedMainCameraTransform == null || cachedMainCamera == null || !cachedMainCamera.isActiveAndEnabled)
             {
                 cachedMainCamera = Camera.main;
-                if (cachedMainCamera != null)
-                {
-                    cachedMainCameraTransform = cachedMainCamera.transform;
-                }
+                cachedMainCameraTransform = cachedMainCamera != null ? cachedMainCamera.transform : null;
             }
             return cachedMainCameraTransform;
         }

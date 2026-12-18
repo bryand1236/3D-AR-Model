@@ -122,12 +122,18 @@ public class ARAppOptimizer : MonoBehaviour
 #if !UNITY_WEBGL
     void OnEnable()
     {
-        VuforiaApplication.Instance.OnVuforiaStarted += OnVuforiaStarted;
+        if (VuforiaApplication.Instance != null)
+        {
+            VuforiaApplication.Instance.OnVuforiaStarted += OnVuforiaStarted;
+        }
     }
 
     void OnDisable()
     {
-        VuforiaApplication.Instance.OnVuforiaStarted -= OnVuforiaStarted;
+        if (VuforiaApplication.Instance != null)
+        {
+            VuforiaApplication.Instance.OnVuforiaStarted -= OnVuforiaStarted;
+        }
     }
 
     private void OnVuforiaStarted()

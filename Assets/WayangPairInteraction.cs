@@ -43,6 +43,8 @@ public class WayangPairInteraction : MonoBehaviour
     private readonly List<RemoteModelLoader> allLoaders = new List<RemoteModelLoader>();
     private readonly List<RemoteModelLoader> visibleLoaders = new List<RemoteModelLoader>();
     private readonly HashSet<RemoteModelLoader> interactingSet = new HashSet<RemoteModelLoader>();
+    private readonly HashSet<RemoteModelLoader> pausedAutoRotateLoaders = new HashSet<RemoteModelLoader>();
+    private static readonly List<Renderer> cachedRenderers = new List<Renderer>();
     private float nextRefreshTime = 0f;
 
     // Track state to auto-hide extra 3D objects when 2 cards are scanned, and restore when separated
@@ -108,6 +110,7 @@ public class WayangPairInteraction : MonoBehaviour
     private void RefreshLoaders()
     {
         allLoaders.Clear();
+        pausedAutoRotateLoaders.RemoveWhere(l => l == null);
         var found = FindObjectsByType<RemoteModelLoader>(FindObjectsInactive.Include);
         for (int i = 0; i < found.Length; i++)
         {
@@ -169,7 +172,7 @@ public class WayangPairInteraction : MonoBehaviour
             {
                 ARAudioManager.Instance.StopPairBackgroundMix();
             }
-            if (WayangDuelCutsceneOverlay.Instance != null)
+            if (WayangDuelCutsceneOverlay.HasInstance)
             {
                 WayangDuelCutsceneOverlay.Instance.UpdatePairUI(false, currentMode, 2, "", 1f, "", 1f, "", "");
             }
@@ -259,12 +262,13 @@ public class WayangPairInteraction : MonoBehaviour
             HandlePairLost();
         }
 
-        // Auto Hide 3D Objects and dim HUD when 2 cards are scanned/interacting
+        // Auto Hide 3D Objects and dim HUD when 2 cards are scanned/interacting (defer restore during 0.8s grace)
         bool hasInteractingPair = interactingSet.Count >= 2;
+        bool keepPairState = hasInteractingPair || (!string.IsNullOrEmpty(activePairKey) && pairLostGraceTimer <= 0.8f);
         var hud = ARGuidanceHUD.Instance;
         if (hud != null)
         {
-            hud.SetPairInteracting(hasInteractingPair);
+            hud.SetPairInteracting(keepPairState);
 
             if (hasInteractingPair && !autoHiddenForPair)
             {
@@ -276,7 +280,7 @@ public class WayangPairInteraction : MonoBehaviour
                 }
                 autoHiddenForPair = true;
             }
-            else if (!hasInteractingPair && autoHiddenForPair)
+            else if (!keepPairState && autoHiddenForPair)
             {
                 // Restore previous user preference when pair is no longer interacting
                 hud.SetHideExtraCardUI(wasUserHideState);
@@ -284,23 +288,31 @@ public class WayangPairInteraction : MonoBehaviour
             }
         }
 
-        // Reset any character not currently interacting back to NormalInertia
+        // Reset any character not currently interacting (or within grace period) back to NormalInertia
         for (int i = 0; i < allLoaders.Count; i++)
         {
             var loader = allLoaders[i];
             if (loader == null || loader.LoadedModel == null) continue;
 
-            bool isPair = interactingSet.Contains(loader);
+            bool isPair = interactingSet.Contains(loader)
+                || (keepPairState && (loader == activeCharA || loader == activeCharB));
 
-            // Pause autoRotate only for characters currently facing each other
+            // Pause autoRotate only for characters currently facing each other; avoid overwriting when idle
             var rod = loader.LoadedModel.GetComponent<RotateOnDrag>();
-            if (rod != null)
+            if (isPair)
             {
-                rod.autoRotate = !isPair;
+                if (rod != null && rod.autoRotate)
+                {
+                    rod.autoRotate = false;
+                    pausedAutoRotateLoaders.Add(loader);
+                }
             }
-
-            if (!isPair)
+            else
             {
+                if (pausedAutoRotateLoaders.Remove(loader) && rod != null)
+                {
+                    rod.autoRotate = true;
+                }
                 SetAnimatorState(loader, WayangPuppetAnimator.InteractionState.NormalInertia);
                 SetApproachOffset(loader, Vector3.zero);
             }
@@ -587,11 +599,11 @@ public class WayangPairInteraction : MonoBehaviour
             {
                 ARAudioManager.Instance.StopPairBackgroundMix();
             }
-        }
 
-        if (WayangDuelCutsceneOverlay.Instance != null)
-        {
-            WayangDuelCutsceneOverlay.Instance.UpdatePairUI(false, currentMode, 2, "", 1f, "", 1f, "", "");
+            if (WayangDuelCutsceneOverlay.HasInstance)
+            {
+                WayangDuelCutsceneOverlay.Instance.UpdatePairUI(false, currentMode, 2, "", 1f, "", 1f, "", "");
+            }
         }
     }
 
@@ -909,11 +921,15 @@ public class WayangPairInteraction : MonoBehaviour
         var zvh = loader.GetComponent<ZapparTargetVisibilityHandler>();
         if (zvh != null && !zvh.IsVisible) return false;
 
+        var mindar = loader.GetComponent<MindARImageTarget>();
+        if (mindar != null && !mindar.IsTracked) return false;
+
         // Check if at least one Renderer is enabled (Vuforia disables Renderer.enabled when lost)
-        var renderers = loader.LoadedModel.GetComponentsInChildren<Renderer>(false);
-        for (int i = 0; i < renderers.Length; i++)
+        cachedRenderers.Clear();
+        loader.LoadedModel.GetComponentsInChildren(false, cachedRenderers);
+        for (int i = 0; i < cachedRenderers.Count; i++)
         {
-            if (renderers[i] != null && renderers[i].enabled)
+            if (cachedRenderers[i] != null && cachedRenderers[i].enabled)
             {
                 return true;
             }
