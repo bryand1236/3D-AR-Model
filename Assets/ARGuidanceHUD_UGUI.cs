@@ -163,6 +163,8 @@ public class ARGuidanceHUD_UGUI : MonoBehaviour
     private float lastShutterColorEased = -1f;
     private int lastShutterRecState = -1;
     private int lastSettingsKey = -1;
+    private float currentIconAngle = 0f;
+    private float lastAppliedIconAngle = float.NaN;
     private int lastCacheLang = -1;
     private bool lastPreviewIsPhoto = false;
     private int lastPreviewLang = -1;
@@ -204,6 +206,7 @@ public class ARGuidanceHUD_UGUI : MonoBehaviour
         if (!canvas.enabled) canvas.enabled = true;
 
         ApplyOrientationLayout();
+        UpdateIconRotation();
 
         // Camera flash
         if (flashOverlayImg != null)
@@ -288,74 +291,65 @@ public class ARGuidanceHUD_UGUI : MonoBehaviour
 
         bool landscape = w > h * 1.05f;
         scaler.referenceResolution = landscape ? new Vector2(1020f, 574f) : new Vector2(480f, 854f);
-        scaler.matchWidthOrHeight = landscape ? 0.5f : 0.15f;
+        scaler.matchWidthOrHeight = landscape ? 1f : 0.15f;
 
+        // Keep HUD element positions consistent across portrait and landscape;
+        // only the icons rotate to follow orientation rather than relocating controls.
         if (topBarRt != null)
         {
             topBarRt.anchoredPosition = new Vector2(0f, -12f);
-            topBarRt.sizeDelta = new Vector2(landscape ? -32f : -36f, 88f);
+            topBarRt.sizeDelta = new Vector2(-36f, 88f);
         }
         if (toastRt != null)
         {
-            toastRt.anchoredPosition = new Vector2(0f, landscape ? -108f : -114f);
-            toastRt.sizeDelta = new Vector2(landscape ? 440f : 432f, 60f);
+            toastRt.anchoredPosition = new Vector2(0f, -114f);
+            toastRt.sizeDelta = new Vector2(432f, 60f);
         }
         if (reticleRt != null)
         {
-            reticleRt.anchoredPosition = landscape ? new Vector2(0f, 24f) : new Vector2(0f, 70f);
-            reticleRt.sizeDelta = landscape ? new Vector2(210f, 280f) : new Vector2(244f, 312f);
+            reticleRt.anchoredPosition = new Vector2(0f, 70f);
+            reticleRt.sizeDelta = new Vector2(244f, 312f);
         }
         if (bannerRt != null)
         {
             bannerRt.anchorMin = new Vector2(0.5f, 0f);
             bannerRt.anchorMax = new Vector2(0.5f, 0f);
             bannerRt.pivot = new Vector2(0.5f, 0f);
-            bannerRt.anchoredPosition = landscape ? new Vector2(0f, 16f) : new Vector2(0f, 272f);
-            bannerRt.sizeDelta = landscape ? new Vector2(420f, 54f) : new Vector2(440f, 62f);
+            bannerRt.anchoredPosition = new Vector2(0f, 272f);
+            bannerRt.sizeDelta = new Vector2(440f, 62f);
         }
         if (dockRt != null)
         {
-            if (landscape)
-            {
-                dockRt.anchorMin = new Vector2(1f, 0f);
-                dockRt.anchorMax = new Vector2(1f, 0f);
-                dockRt.pivot = new Vector2(1f, 0f);
-                dockRt.anchoredPosition = new Vector2(-14f, 12f);
-                dockRt.sizeDelta = new Vector2(210f, 368f);
-            }
-            else
-            {
-                dockRt.anchorMin = new Vector2(0.5f, 0f);
-                dockRt.anchorMax = new Vector2(0.5f, 0f);
-                dockRt.pivot = new Vector2(0.5f, 0f);
-                dockRt.anchoredPosition = new Vector2(0f, 16f);
-                dockRt.sizeDelta = new Vector2(456f, 250f);
-            }
+            dockRt.anchorMin = new Vector2(0.5f, 0f);
+            dockRt.anchorMax = new Vector2(0.5f, 0f);
+            dockRt.pivot = new Vector2(0.5f, 0f);
+            dockRt.anchoredPosition = new Vector2(0f, 16f);
+            dockRt.sizeDelta = new Vector2(456f, 250f);
         }
         if (modePillRt != null)
         {
-            modePillRt.anchoredPosition = new Vector2(0f, landscape ? 2f : 6f);
-            modePillRt.sizeDelta = landscape ? new Vector2(204f, 66f) : new Vector2(288f, 64f);
+            modePillRt.anchoredPosition = new Vector2(0f, 6f);
+            modePillRt.sizeDelta = new Vector2(288f, 64f);
         }
         if (shutterRt != null)
         {
-            shutterRt.anchoredPosition = new Vector2(0f, landscape ? 174f : 82f);
-            shutterRt.sizeDelta = landscape ? new Vector2(118f, 118f) : new Vector2(134f, 134f);
+            shutterRt.anchoredPosition = new Vector2(0f, 82f);
+            shutterRt.sizeDelta = new Vector2(134f, 134f);
         }
         if (galleryBtnRt != null)
         {
-            galleryBtnRt.anchoredPosition = landscape ? new Vector2(-52f, 114f) : new Vector2(-158f, 149f);
-            galleryBtnRt.sizeDelta = landscape ? new Vector2(76f, 76f) : new Vector2(86f, 86f);
+            galleryBtnRt.anchoredPosition = new Vector2(-158f, 149f);
+            galleryBtnRt.sizeDelta = new Vector2(86f, 86f);
         }
         if (swapCamBtnRt != null)
         {
-            swapCamBtnRt.anchoredPosition = landscape ? new Vector2(52f, 114f) : new Vector2(158f, 149f);
-            swapCamBtnRt.sizeDelta = landscape ? new Vector2(76f, 76f) : new Vector2(86f, 86f);
+            swapCamBtnRt.anchoredPosition = new Vector2(158f, 149f);
+            swapCamBtnRt.sizeDelta = new Vector2(86f, 86f);
         }
         if (recDurationRt != null)
         {
-            recDurationRt.anchoredPosition = new Vector2(0f, landscape ? 304f : 232f);
-            recDurationRt.sizeDelta = landscape ? new Vector2(148f, 54f) : new Vector2(150f, 56f);
+            recDurationRt.anchoredPosition = new Vector2(0f, 232f);
+            recDurationRt.sizeDelta = new Vector2(150f, 56f);
         }
         if (previewNavRt != null)
         {
@@ -415,6 +409,40 @@ public class ARGuidanceHUD_UGUI : MonoBehaviour
         {
             lastSettingsKey = -1; // Force crisp size recalculation on orientation switch
         }
+    }
+
+    private float GetTargetIconRotationAngle()
+    {
+        DeviceOrientation devOri = Input.deviceOrientation;
+        if (devOri == DeviceOrientation.LandscapeLeft) return 90f;
+        if (devOri == DeviceOrientation.LandscapeRight) return -90f;
+        if (devOri == DeviceOrientation.PortraitUpsideDown) return 180f;
+        if (devOri == DeviceOrientation.Portrait) return 0f;
+
+        if (Screen.width > Screen.height * 1.05f)
+            return Screen.orientation == ScreenOrientation.LandscapeRight ? -90f : 90f;
+
+        return 0f;
+    }
+
+    private void UpdateIconRotation()
+    {
+        float targetAngle = GetTargetIconRotationAngle();
+        currentIconAngle = Mathf.LerpAngle(currentIconAngle, targetAngle, Mathf.Clamp01(Time.unscaledDeltaTime * 12f));
+        if (Mathf.Abs(Mathf.DeltaAngle(currentIconAngle, targetAngle)) < 0.1f)
+            currentIconAngle = targetAngle;
+
+        if (!float.IsNaN(lastAppliedIconAngle) && Mathf.Abs(Mathf.DeltaAngle(currentIconAngle, lastAppliedIconAngle)) < 0.05f)
+            return;
+        lastAppliedIconAngle = currentIconAngle;
+
+        Quaternion rot = Quaternion.Euler(0f, 0f, currentIconAngle);
+        if (settingsCogImg != null) settingsCogImg.rectTransform.localRotation = rot;
+        if (galleryIconImg != null) galleryIconImg.rectTransform.localRotation = rot;
+        if (swapCamIconImg != null) swapCamIconImg.rectTransform.localRotation = rot;
+        if (dlBtnImg != null) dlBtnImg.rectTransform.localRotation = rot;
+        if (camSwitchImg != null) camSwitchImg.rectTransform.localRotation = rot;
+        if (shutterCoreImg != null) shutterCoreImg.rectTransform.localRotation = rot;
     }
 
     private void SetLiveHudVisible(bool visible)
